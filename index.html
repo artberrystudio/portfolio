@@ -1963,10 +1963,10 @@ document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode
   if (sessionStorage.getItem(SESSION_KEY) && getStoredPw()) enterEditMode();
   else renderAll();
 
-  // Firebase 연결 — 연결되면 항상 Firebase 데이터를 우선 사용
+  // Firebase 연결 — localStorage 없을 때만 복원 로드
   const fbCfg = loadFbConfig();
   const connected = await initFirebase(fbCfg);
-  if (connected) {
+  if (connected && !hasLocal) {
     const loaded = await fbLoad();
     if (loaded) {
       save();
