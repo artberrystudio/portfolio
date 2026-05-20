@@ -1963,13 +1963,17 @@ document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode
   if (sessionStorage.getItem(SESSION_KEY) && getStoredPw()) enterEditMode();
   else renderAll();
 
-  // Firebase 연결 — localStorage 없을 때만 복원 로드
+  // Firebase 연결 — 항상 Firebase 데이터로 동기화 (base64 이미지는 localStorage에서 제외)
   const fbCfg = loadFbConfig();
   const connected = await initFirebase(fbCfg);
-  if (connected && !hasLocal) {
+  if (connected) {
     const loaded = await fbLoad();
     if (loaded) {
-      save();
+      try {
+        const localArtists = artists.map(a => ({...a, profileImage: (a.profileImage && a.profileImage.startsWith('data:')) ? null : a.profileImage}));
+        const localWorks = works.map(w => ({...w, imageUrl: (w.imageUrl && w.imageUrl.startsWith('data:')) ? null : w.imageUrl}));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ artists: localArtists, works: localWorks }));
+      } catch(e) {}
       renderAll();
     }
   }
