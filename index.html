@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portfolio Gallery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --black: #111; --gray-1: #444; --gray-2: #888; --gray-3: #bbb;
+      --gray-4: #e4e4e4; --gray-5: #f5f5f5; --white: #fff;
+      --font-sans: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: 'Cormorant Garamond', serif;
+      --accent: #111;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font-sans); background: var(--white); color: var(--black); font-size: 0.875rem; line-height: 1.5; letter-spacing: 0.00938em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; word-break: keep-all; }
+
+    /* NAV */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; justify-content: space-between; align-items: center; padding: 0 32px; height: 56px; background: rgba(255,255,255,0.93); backdrop-filter: blur(12px); border-bottom: 1px solid var(--gray-4); gap: 16px; }
+    .nav-logo { font-size: 1.5rem; font-weight: 700; color: var(--black); letter-spacing: -0.02em; text-decoration: none; white-space: nowrap; }
+    .nav-right { display: flex; align-items: center; gap: 28px; }
+    .nav-links { display: flex; align-items: center; gap: 24px; list-style: none; margin: 0; padding: 0; }
+    .nav-links a { font-size: 0.8125rem; font-weight: 400; color: var(--gray-2); text-decoration: none; transition: color 0.2s; letter-spacing: 0.02em; }
+    .nav-links a:hover { color: var(--black); }
+    .nav-actions { display: flex; gap: 8px; align-items: center; }
+    .nav-btn { font-size: 0.8125rem; font-weight: 500; padding: 7px 16px; border-radius: 999px; border: none; cursor: pointer; font-family: var(--font-sans); transition: opacity 0.2s; white-space: nowrap; letter-spacing: 0.02857em; }
+    .nav-btn-primary { background: var(--black); color: var(--white); }
+    .nav-btn-secondary { background: transparent; color: var(--black); border: 1px solid var(--gray-4); }
+    .nav-btn:hover { opacity: 0.7; }
+
+    /* EDIT MODE — admin elements hidden by default */
+    .admin-only { display: none !important; }
+    body.edit-mode .admin-only { display: revert !important; }
+    body.edit-mode .nav-btn.admin-only { display: inline-flex !important; }
+    body.edit-mode .artist-card-actions.admin-only { display: flex !important; }
+    body.edit-mode .setup-banner.admin-only:not(.hidden) { display: flex !important; }
+
+    /* Edit mode toggle button */
+    .edit-toggle-btn { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; background: none; border: 1px solid var(--gray-4); border-radius: 50%; cursor: pointer; color: var(--gray-2); transition: all 0.2s; flex-shrink: 0; }
+    .edit-toggle-btn:hover { border-color: var(--gray-3); color: var(--black); }
+    body.edit-mode .edit-toggle-btn { background: var(--black); border-color: var(--black); color: var(--white); }
+
+    /* Edit mode bar */
+    .edit-mode-bar { display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 150; background: var(--black); color: var(--white); font-size: 0.75rem; padding: 8px 24px; align-items: center; justify-content: space-between; letter-spacing: 0.02em; }
+    body.edit-mode .edit-mode-bar { display: flex; }
+    .edit-mode-bar-exit { font-size: 0.75rem; font-weight: 500; color: rgba(255,255,255,0.7); background: none; border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 4px 14px; cursor: pointer; font-family: var(--font-sans); transition: all 0.2s; }
+    .edit-mode-bar-exit:hover { color: #fff; border-color: rgba(255,255,255,0.6); }
+
+    /* Password modal */
+    .pw-modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 400; align-items: center; justify-content: center; }
+    .pw-modal-overlay.open { display: flex; }
+    .pw-modal { background: var(--white); border-radius: 12px; width: 320px; padding: 28px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
+    .pw-modal-title { font-size: 1rem; font-weight: 500; letter-spacing: 0.00938em; }
+    .pw-modal-sub { font-size: 0.8125rem; color: var(--gray-2); margin-top: -8px; }
+    .pw-input { font-size: 0.875rem; font-family: var(--font-sans); border: 1px solid var(--gray-4); border-radius: 8px; padding: 10px 14px; width: 100%; outline: none; transition: border-color 0.2s; letter-spacing: 0.05em; }
+    .pw-input:focus { border-color: var(--black); }
+    .pw-error { font-size: 0.75rem; color: #ef4444; min-height: 1rem; }
+    .pw-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+    /* SETUP BANNER */
+    .setup-banner { background: #fefce8; border-bottom: 1px solid #fde68a; padding: 10px 32px; display: flex; align-items: center; gap: 12px; }
+    .setup-banner.hidden { display: none; }
+    .setup-banner-text { font-size: 13px; color: #92400e; flex: 1; }
+    .setup-banner-btn { font-size: 12px; font-weight: 500; background: #92400e; color: #fff; border: none; border-radius: 999px; padding: 6px 16px; cursor: pointer; font-family: var(--font-sans); white-space: nowrap; }
+
+    /* HERO */
+    .hero { padding: 96px 32px 40px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--gray-4); animation: fadeUp 0.6s ease forwards; }
+    .hero-title { font-family: var(--font-sans); font-size: 64px; font-weight: 300; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
+    .hero-title em { font-style: normal; font-weight: 300; color: var(--black); letter-spacing: -0.02em; }
+    .hero-title .hero-amp { color: var(--gray-3); font-weight: 300; font-style: normal; margin: 0 6px; font-size: 0.65em; vertical-align: middle; }
+    .hero-subtitle { font-family: var(--font-sans); font-size: 0.875rem; font-weight: 300; color: var(--gray-2); letter-spacing: 0.04em; margin-top: 10px; }
+    .hero-right { text-align: right; }
+    .hero-label { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray-3); margin-bottom: 6px; }
+    .hero-stat { font-size: 0.875rem; font-weight: 400; color: var(--gray-2); letter-spacing: 0.00938em; }
+
+    /* TOOLBAR */
+    .toolbar { display: flex; align-items: center; border-bottom: 1px solid var(--gray-4); padding: 0 32px; animation: fadeUp 0.5s ease forwards 0.15s; opacity: 0; overflow-x: auto; gap: 0; }
+    .toolbar-section { display: flex; align-items: center; gap: 2px; padding: 12px 0; flex-shrink: 0; }
+    .toolbar-divider { width: 1px; background: var(--gray-4); height: 14px; margin: 0 16px; flex-shrink: 0; }
+    .toolbar-label { display: none; }
+    .chip { font-size: 0.8125rem; font-weight: 400; color: var(--gray-3); border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; cursor: pointer; background: transparent; transition: all 0.18s; font-family: var(--font-sans); white-space: nowrap; letter-spacing: 0.01em; }
+    .chip:hover { color: var(--black); }
+    .chip.active { color: var(--black); border-bottom-color: var(--black); font-weight: 500; }
+    .toolbar-search-wrap { margin-left: auto; flex-shrink: 0; padding-left: 16px; }
+    .toolbar-search-input { font-family: var(--font-sans); font-size: 0.8125rem; border: 1px solid #e0e0e0; border-radius: 999px; padding: 6px 14px 6px 34px; outline: none; background: #fafafa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E") 11px center no-repeat; transition: border-color 0.2s, width 0.25s; color: var(--black); width: 180px; }
+    .toolbar-search-input:focus { border-color: #aaa; background-color: #fff; width: 220px; }
+    .toolbar-search-input::placeholder { color: #bbb; font-size: 0.75rem; }
+
+    /* GALLERY — featured: one card per artist */
+    .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; padding: 40px 32px; animation: fadeIn 0.5s ease forwards 0.3s; opacity: 0; background: none; }
+    .work-card { background: transparent; cursor: pointer; overflow: visible; position: relative; }
+    .work-card.hidden { display: none; }
+    .work-thumb { width: 100%; aspect-ratio: 3/4; overflow: hidden; background: #fff; border-radius: 6px; margin-bottom: 14px; }
+    .work-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s ease; }
+    .work-card:hover .work-thumb img { transform: scale(1.03); }
+    .work-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #f5f5f5; }
+    .work-placeholder span { font-size: 11px; color: rgba(0,0,0,0.25); letter-spacing: 0.06em; text-transform: uppercase; }
+    .work-info { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .work-info-left { flex: 1; min-width: 0; }
+    .work-title { font-size: 0.9375rem; font-weight: 500; color: var(--black); letter-spacing: 0.00938em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .work-meta { font-size: 0.8125rem; color: #888; margin-top: 2px; letter-spacing: 0.01071em; }
+    .work-artist-name { font-size: 0.8125rem; font-weight: 400; color: var(--gray-2); letter-spacing: 0.01071em; white-space: nowrap; padding-top: 2px; }
+    /* keep badge classes for compatibility */
+    .work-badge { display: none; }
+    .work-artist-badge { display: none; }
+
+    /* EMPTY */
+    .empty-state { display: none; grid-column: 1/-1; padding: 80px 32px; text-align: center; background: var(--white); }
+    .empty-state.show { display: block; }
+    .empty-state p { font-size: 14px; color: var(--gray-3); line-height: 2; }
+
+    /* MODAL */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 280; align-items: center; justify-content: center; padding: 32px; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--white); border-radius: 12px; width: 100%; max-width: 480px; overflow: hidden; max-height: 90vh; overflow-y: auto; }
+    .modal-header { padding: 24px 24px 0; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--white); z-index: 1; padding-bottom: 4px; }
+    .modal-title { font-size: 1rem; font-weight: 500; letter-spacing: 0.00938em; line-height: 1.5; }
+    .modal-close { background: none; border: none; font-size: 20px; color: var(--gray-2); cursor: pointer; padding: 0; line-height: 1; }
+    .modal-body { padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08929em; color: var(--gray-2); }
+    .field input, .field select, .field textarea { font-size: 0.875rem; font-weight: 400; font-family: var(--font-sans); border: 1px solid var(--gray-4); border-radius: 8px; padding: 10px 14px; color: var(--black); background: var(--white); outline: none; transition: border-color 0.2s; width: 100%; letter-spacing: 0.00938em; line-height: 1.5; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--black); }
+    .field input::placeholder, .field textarea::placeholder { color: var(--gray-3); }
+    .field-hint { font-size: 11px; color: var(--gray-3); margin-top: 2px; line-height: 1.5; }
+    .field-hint a { color: var(--gray-2); }
+    .color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .color-dot { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s; }
+    .color-dot:hover { transform: scale(1.1); }
+    .color-dot.selected { border-color: var(--black); }
+    .modal-footer { padding: 0 24px 24px; display: flex; gap: 8px; justify-content: flex-end; }
+    .btn-cancel { font-size: 13px; color: var(--gray-2); background: none; border: 1px solid var(--gray-4); border-radius: 999px; padding: 8px 20px; cursor: pointer; font-family: var(--font-sans); transition: all 0.15s; }
+    .btn-cancel:hover { border-color: var(--gray-3); color: var(--black); }
+    .btn-primary { font-size: 13px; font-weight: 500; background: var(--black); color: var(--white); border: none; border-radius: 999px; padding: 8px 20px; cursor: pointer; font-family: var(--font-sans); transition: opacity 0.2s; }
+    .btn-primary:hover { opacity: 0.75; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* UPLOAD */
+    .upload-area { border: 1px dashed var(--gray-4); border-radius: 8px; overflow: hidden; cursor: pointer; transition: border-color 0.2s; position: relative; min-height: 80px; display: flex; align-items: center; justify-content: center; }
+    .upload-area:hover { border-color: var(--gray-3); }
+    .upload-area input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-text { font-size: 12px; color: var(--gray-3); text-align: center; padding: 20px; pointer-events: none; }
+    .upload-preview { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; pointer-events: none; }
+
+    /* UPLOADING STATE */
+    .upload-status { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--gray-2); padding: 8px 0; }
+    .upload-status.show { display: flex; }
+    .spinner { width: 14px; height: 14px; border: 2px solid var(--gray-4); border-top-color: var(--black); border-radius: 50%; animation: spin 0.6s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ARTISTS SECTION */
+    #artists-section { padding: 64px 32px 80px; border-top: 1px solid var(--gray-4); }
+
+    /* Section title */
+    .section-label { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--black); line-height: 1.2; margin-bottom: 32px; }
+
+    /* Artists grid — artspoon 3-thumbnail style */
+    .artists-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+
+    .artist-card { background: var(--white); border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; transition: box-shadow 0.3s ease, border-color 0.3s ease; cursor: pointer; }
+    .artist-card:hover { box-shadow: 0 4px 20px rgba(0,0,0,0.08); border-color: #ccc; }
+    .artist-card.add-card { align-items: center; justify-content: center; min-height: 120px; border-style: dashed; }
+    .artist-card.add-card:hover { background: var(--gray-5); box-shadow: none; }
+
+    .artist-card-header { padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+    .artist-avatar { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: var(--white); flex-shrink: 0; }
+    .artist-card-info { flex: 1; min-width: 0; }
+    .artist-card-name { font-size: 0.9375rem; font-weight: 500; color: #222; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .artist-card-meta { font-size: 0.8125rem; color: #888; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .artist-link-icons { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+    .artist-link-icon { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid #e5e5e5; color: #888; text-decoration: none; transition: all 0.2s; flex-shrink: 0; }
+    .artist-link-icon:hover { border-color: #aaa; color: var(--black); }
+    .artist-card-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .artist-action-btn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; background: none; border: 1px solid #e5e5e5; border-radius: 50%; cursor: pointer; font-family: var(--font-sans); font-size: 12px; color: #888; transition: all 0.2s; padding: 0; line-height: 1; }
+    .artist-action-btn:hover { border-color: #aaa; color: var(--black); }
+    .artist-action-btn.del { color: #ef4444; border-color: #fecaca; }
+    .artist-action-btn.del:hover { background: #fef2f2; }
+
+    /* 3-thumbnail grid */
+    .artist-artworks-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #e5e5e5; }
+    .artist-artwork-thumb { aspect-ratio: 1/1; overflow: hidden; background: #fff; position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .artist-artwork-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.3s ease; }
+    .artist-artwork-thumb:hover img { transform: scale(1.04); }
+    .artist-artwork-thumb.empty { background: #f8f8f8; }
+
+    .artist-card-footer { padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f0f0f0; }
+    .artist-card-count { font-size: 0.75rem; color: #999; }
+    .artist-view-btn { font-size: 0.75rem; font-weight: 500; color: var(--black); background: none; border: none; cursor: pointer; font-family: var(--font-sans); padding: 0; transition: opacity 0.2s; }
+    .artist-view-btn:hover { opacity: 0.6; }
+
+    /* ARTIST PAGE OVERLAY — artspoon profile style */
+    .artist-page { display: none; position: fixed; inset: 0; z-index: 250; background: var(--white); overflow-y: auto; }
+    .artist-page.open { display: block; }
+
+    /* Sticky top nav */
+    .artist-page-topbar { position: sticky; top: 0; background: rgba(255,255,255,0.95); backdrop-filter: blur(12px); border-bottom: 1px solid var(--gray-4); z-index: 10; padding: 0 32px; height: 52px; display: flex; align-items: center; gap: 12px; }
+    .artist-page-back { background: none; border: none; cursor: pointer; font-family: var(--font-sans); font-size: 0.8125rem; color: var(--gray-2); padding: 0; transition: color 0.2s; }
+    .artist-page-back:hover { color: var(--black); }
+    .artist-page-topbar-spacer { flex: 1; }
+    .artist-page-admin-btns { display: flex; gap: 6px; }
+
+    /* Hero section */
+    .artist-page-hero { max-width: 1200px; margin: 0 auto; padding: 56px 32px 0; }
+    .artist-page-hero-name { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; color: var(--black); }
+    .artist-page-hero-name span { color: #aaa; font-weight: 300; font-size: 1.5rem; }
+    .artist-page-hero-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    .artist-page-link-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #ddd; border-radius: 999px; padding: 6px 14px; font-size: 0.8125rem; color: #444; text-decoration: none; background: #fff; transition: border-color 0.2s, color 0.2s; white-space: nowrap; }
+    .artist-page-link-pill:hover { border-color: #999; color: var(--black); }
+    .artist-page-link-pill svg { flex-shrink: 0; }
+    .artist-page-bio { max-width: 1200px; margin: 0 auto; padding: 24px 32px 0; font-size: 0.9375rem; color: #333; line-height: 1.75; white-space: pre-line; }
+    .artist-page-bio-toggle { background: none; border: none; color: var(--gray-2); font-size: 0.875rem; font-family: var(--font-sans); cursor: pointer; padding: 8px 0 0; display: block; }
+    .artist-page-bio-toggle:hover { color: var(--black); }
+
+    /* Tabs */
+    .artist-page-tabs { max-width: 1200px; margin: 0 auto; padding: 0 32px; display: flex; gap: 0; border-bottom: 1px solid var(--gray-4); margin-top: 32px; }
+    .artist-page-tab { background: none; border: none; border-bottom: 2px solid transparent; font-family: var(--font-sans); font-size: 0.9375rem; font-weight: 500; color: var(--gray-2); padding: 12px 20px; cursor: pointer; margin-bottom: -1px; transition: color 0.2s, border-color 0.2s; }
+    .artist-page-tab.active { color: var(--black); border-bottom-color: var(--black); }
+
+    /* Tab content */
+    .artist-page-tab-content { display: none; }
+    .artist-page-tab-content.active { display: block; }
+    .artist-page-artworks-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 32px 80px; }
+    /* artworks toolbar */
+    .ap-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .ap-toolbar-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+    .ap-filter-chip { font-size: 0.8125rem; font-weight: 400; color: var(--gray-1); border: 1px solid var(--gray-4); border-radius: 999px; padding: 4px 14px; cursor: pointer; background: transparent; transition: all 0.18s; font-family: var(--font-sans); white-space: nowrap; }
+    .ap-filter-chip:hover { border-color: var(--gray-3); color: var(--black); }
+    .ap-filter-chip.active { background: var(--black); color: var(--white); border-color: var(--black); }
+    .ap-view-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .ap-view-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: none; border: 1px solid var(--gray-4); border-radius: 6px; cursor: pointer; color: var(--gray-2); transition: all 0.18s; }
+    .ap-view-btn:hover { border-color: var(--gray-3); color: var(--black); }
+    .ap-view-btn.active { background: var(--black); color: var(--white); border-color: var(--black); }
+    .artist-page-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .artist-page-grid.image-only .artist-page-img-wrap { aspect-ratio: unset; background: transparent; }
+    .artist-page-grid.image-only .artist-page-img-wrap img { height: auto; object-fit: contain; }
+    .ap-year-group { margin-bottom: 48px; }
+    .ap-year-heading { font-size: 3rem; font-weight: 700; color: var(--black); letter-spacing: -0.04em; line-height: 1; padding-bottom: 16px; border-bottom: 1px solid var(--gray-4); margin-bottom: 20px; }
+    .ap-type-section { margin-bottom: 48px; }
+    .ap-type-heading { font-size: 1.125rem; font-weight: 700; color: var(--black); padding-bottom: 12px; border-bottom: 1px solid var(--gray-4); margin-bottom: 20px; }
+    .artist-page-card { cursor: pointer; overflow: hidden; transition: opacity 0.2s; background: transparent; }
+    .artist-page-card:hover { opacity: 0.88; }
+    .artist-page-img-wrap { width: 100%; aspect-ratio: 3/4; background: #fff; overflow: hidden; }
+    .artist-page-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .artist-page-card-info { padding: 16px 0 28px; display: flex; flex-direction: column; }
+    .artist-page-card-title { font-size: 1rem; font-weight: 600; color: var(--black); line-height: 1.45; margin-bottom: 6px; }
+    .artist-page-card-meta { font-size: 0.8125rem; color: var(--gray-2); line-height: 1.7; }
+    .artist-page-card-price { font-size: 0.9375rem; font-weight: 600; color: var(--black); margin-top: 14px; }
+    .work-status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 500; margin-top: 8px; }
+    .work-status-pill.sale { color: #16a34a; }
+    .work-status-pill.sold { color: #dc2626; }
+    .ap-card-admin { position: absolute; inset: 0; background: rgba(0,0,0,0.3); display: none; opacity: 0; transition: opacity 0.2s; }
+    body.edit-mode .artist-page-card:hover .ap-card-admin { display: block; opacity: 1; }
+    .ap-card-admin-row { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; white-space: nowrap; }
+    .ap-card-btn { font-size: 0.75rem; font-weight: 500; font-family: var(--font-sans); border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; backdrop-filter: blur(4px); transition: opacity 0.15s; }
+    .ap-card-btn:hover { opacity: 0.85; }
+    .ap-card-btn.featured-btn { background: rgba(255,255,255,0.92); color: #111; }
+    .ap-card-btn.edit-btn { background: rgba(255,255,255,0.92); color: #111; }
+    .ap-card-btn.del-btn  { background: rgba(239,68,68,0.9); color: #fff; }
+    .ap-featured-badge { position: absolute; top: 8px; left: 8px; background: rgba(250,204,21,0.95); color: #111; font-size: 0.625rem; font-weight: 700; border-radius: 4px; padding: 3px 7px; pointer-events: none; letter-spacing: 0.02em; }
+    .artist-page-empty { padding: 64px 0; text-align: center; font-size: 0.875rem; color: var(--gray-3); }
+
+    /* Profile tab */
+    .artist-page-profile-wrap { max-width: 1200px; margin: 0 auto; padding: 48px 32px 80px; }
+    .profile-top { display: flex; flex-direction: column; align-items: stretch; gap: 32px; margin-bottom: 48px; }
+    .profile-photo-wrap { display: flex; justify-content: center; }
+    .profile-photo { width: 300px; height: 300px; border-radius: 50%; object-fit: cover; background: #f0f0f0; display: block; }
+    .profile-photo-empty { width: 300px; height: 300px; border-radius: 50%; background: #f0f0f0; display: flex; align-items: center; justify-content: center; font-size: 4rem; color: #ccc; }
+    .career-highlights-heading { font-size: 2rem; font-weight: 400; color: var(--black); letter-spacing: -0.02em; text-align: left; }
+    .career-body { width: 100%; }
+    .career-section { margin-bottom: 36px; }
+    .career-section-title { font-size: 1.5rem; font-weight: 700; color: var(--black); margin-bottom: 0; padding-bottom: 12px; border-bottom: 1px solid var(--gray-4); }
+    .career-entry { display: flex; gap: 24px; padding: 9px 0; border-bottom: 1px solid #f5f5f5; font-size: 0.875rem; align-items: baseline; }
+    .career-entry:last-child { border-bottom: none; }
+    .career-year { width: 40px; flex-shrink: 0; color: #555; font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 400; }
+    .career-title { flex: 1; color: #111; line-height: 1.6; font-weight: 400; }
+    .career-del-btn { background: none; border: none; color: #ccc; cursor: pointer; font-size: 14px; padding: 0 4px; transition: color 0.2s; flex-shrink: 0; }
+    .career-del-btn:hover { color: #ef4444; }
+    .career-edit-btn { background: none; border: none; color: #ccc; cursor: pointer; font-size: 13px; padding: 0 4px; transition: color 0.2s; flex-shrink: 0; }
+    .career-edit-btn:hover { color: var(--black); }
+    .career-add-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 24px; font-size: 0.8125rem; font-weight: 500; color: var(--black); background: none; border: 1px solid var(--gray-4); border-radius: 999px; padding: 7px 16px; cursor: pointer; font-family: var(--font-sans); transition: border-color 0.2s; }
+    .career-add-btn:hover { border-color: #aaa; }
+
+    @media (max-width: 768px) {
+      .artist-page-topbar { padding: 0 16px; }
+      .artist-page-hero { padding: 36px 16px 0; }
+      .artist-page-hero-name { font-size: 1.75rem; }
+      .artist-page-bio { padding: 20px 16px 0; }
+      .artist-page-tabs { padding: 0 16px; }
+      .artist-page-artworks-wrap, .artist-page-profile-wrap { padding: 16px 16px 60px; }
+      .profile-photo { width: 140px; height: 140px; }
+      .profile-photo-empty { width: 140px; height: 140px; font-size: 2rem; }
+      .artist-page-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    }
+
+    /* LIGHTBOX */
+    .lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 300; align-items: center; justify-content: center; padding: 24px; }
+    .lightbox.open { display: flex; }
+    .lightbox-inner { background: var(--white); border-radius: 8px; overflow: hidden; max-width: 560px; width: 100%; position: relative; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+    .lightbox-img-wrap { width: 100%; flex: 1; min-height: 0; background: #f8f8f8; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 20px; }
+    .lightbox-img-wrap img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; border-radius: 4px; }
+    .lightbox-img-wrap span { font-size: 12px; color: var(--gray-3); text-transform: uppercase; letter-spacing: 0.06em; }
+    .lightbox-info { padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--gray-4); }
+    .lb-title { font-size: 0.9375rem; font-weight: 500; color: var(--black); margin-bottom: 2px; }
+    .lb-meta { font-size: 0.8125rem; color: var(--gray-2); line-height: 1.43; }
+    .lightbox-right { font-size: 12px; color: var(--gray-3); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .lightbox-close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; background: rgba(0,0,0,0.4); border: none; border-radius: 50%; color: #fff; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .lightbox-actions { display: flex; gap: 10px; align-items: center; }
+    .lightbox-edit { font-size: 0.75rem; color: var(--gray-2); background: none; border: none; cursor: pointer; font-family: var(--font-sans); transition: color 0.2s; }
+    .lightbox-edit:hover { color: var(--black); }
+    .lightbox-delete { font-size: 0.75rem; color: #ef4444; background: none; border: none; cursor: pointer; font-family: var(--font-sans); }
+    .lightbox-delete:hover { text-decoration: underline; }
+
+    /* SETUP MODAL SPECIAL */
+    .setup-steps { display: flex; flex-direction: column; gap: 16px; }
+    .setup-step { display: flex; gap: 12px; align-items: flex-start; }
+    .step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--black); color: var(--white); font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .step-content { font-size: 13px; color: var(--gray-1); line-height: 1.6; }
+    .step-content strong { color: var(--black); font-weight: 500; }
+    .step-content code { font-family: monospace; background: var(--gray-5); padding: 1px 6px; border-radius: 4px; font-size: 12px; color: var(--black); }
+    .step-link { color: var(--black); }
+
+    /* TOAST */
+    .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(12px); background: var(--black); color: var(--white); font-size: 13px; padding: 10px 20px; border-radius: 999px; opacity: 0; pointer-events: none; transition: all 0.3s; z-index: 500; white-space: nowrap; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* FOOTER */
+    footer { padding: 20px 32px; border-top: 1px solid var(--gray-4); display: flex; justify-content: space-between; align-items: center; }
+    .footer-copy { font-size: 11px; color: var(--gray-3); }
+    .footer-top { font-size: 11px; color: var(--gray-3); text-decoration: none; transition: color 0.2s; }
+    .footer-top:hover { color: var(--black); }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeIn { to { opacity: 1; } }
+
+    @media (max-width: 768px) {
+      nav { padding: 0 16px; }
+      .nav-links { display: none; }
+      .setup-banner { padding: 10px 16px; }
+      .hero { flex-direction: column; gap: 16px; padding: 80px 16px 28px; }
+      .hero-right { text-align: left; }
+      .hero-title { font-size: 52px; white-space: normal; }
+      .toolbar { padding: 0 16px; }
+      .gallery { grid-template-columns: 1fr; gap: 24px; padding: 24px 16px; }
+      .work-thumb { aspect-ratio: unset; }
+      .work-thumb img { height: auto; object-fit: contain; }
+      .artists-grid { grid-template-columns: 1fr; gap: 16px; }
+      #artists-section { padding: 40px 16px; }
+      .toolbar-search-wrap { display: none; }
+      footer { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <a href="#" class="nav-logo">Portfolio</a>
+  <div class="nav-right">
+    <ul class="nav-links">
+      <li><a href="#works">Works</a></li>
+      <li><a href="#artists-section">Artists</a></li>
+      <li><a href="#" id="nav-about-btn">About</a></li>
+    </ul>
+    <div class="nav-actions">
+    <button class="nav-btn nav-btn-secondary admin-only" id="btn-setup">⚙ 설정</button>
+    <button class="nav-btn nav-btn-secondary admin-only" id="btn-add-work">+ 작품</button>
+    <button class="nav-btn nav-btn-primary   admin-only" id="btn-add-artist">+ 작가</button>
+    <button class="edit-toggle-btn" id="edit-toggle-btn" title="편집 모드">
+      <svg id="edit-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    </button>
+    </div>
+  </div>
+</nav>
+
+<!-- SETUP BANNER -->
+<div class="setup-banner admin-only" id="setup-banner">
+  <span class="setup-banner-text">⚠ Cloudinary 설정이 필요해요. 이미지가 다른 기기에서도 보이려면 설정을 완료해주세요.</span>
+  <button class="setup-banner-btn" id="banner-setup-btn">설정하기</button>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <div></div>
+  <div class="hero-right">
+    <div class="hero-label">Group Portfolio</div>
+    <div class="hero-stat" id="hero-stat">작가 0명 · 작품 0점</div>
+  </div>
+</section>
+
+<!-- TOOLBAR -->
+<div class="toolbar" id="works">
+  <div id="artist-chips" style="display:none;"></div>
+  <div class="toolbar-section">
+    <div id="category-chips" style="display:flex;gap:2px;"></div>
+  </div>
+  <span class="toolbar-count" id="work-count" style="display:none;"></span>
+  <div class="toolbar-search-wrap">
+    <input type="text" class="toolbar-search-input" id="artist-search" placeholder="작가 이름으로 검색" />
+  </div>
+</div>
+
+<!-- GALLERY -->
+<main class="gallery" id="gallery">
+  <div class="empty-state show" id="empty-state">
+    <p>아직 작품이 없어요.<br>작가를 추가하고 작품을 등록해보세요.</p>
+  </div>
+</main>
+
+<!-- ARTISTS SECTION -->
+<section id="artists-section">
+  <div class="section-label">All Artists</div>
+  <div class="artists-grid" id="artists-grid"></div>
+</section>
+
+<footer>
+  <span class="footer-copy">© 2026 Portfolio Gallery</span>
+  <a href="#" class="footer-top">Back to top ↑</a>
+</footer>
+
+<!-- ABOUT MODAL -->
+<div class="modal-overlay" id="about-modal">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <div class="modal-title">About</div>
+      <button class="modal-close" data-close="about-modal">✕</button>
+    </div>
+    <div style="padding:0 24px 28px; font-size:0.9375rem; color:#333; line-height:1.85;">
+      <p style="margin:0 0 16px;"><strong style="font-family:'Instrument Serif',serif; font-size:1.25rem; color:#111;">작가들의 장면과 시간을 담습니다.</strong></p>
+      <p style="margin:0 0 12px;">본 포트폴리오는 여러 작가들의 작품 세계를 한 곳에 모아 소개하는 그룹 아카이브입니다.</p>
+      <p style="margin:0; color:#888; font-size:0.8125rem;">문의 · 협업 제안 등은 각 작가의 인스타그램 또는 웹사이트를 통해 연락해 주세요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- SETUP MODAL -->
+<div class="modal-overlay" id="setup-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Cloudinary 설정</div>
+      <button class="modal-close" data-close="setup-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="setup-steps">
+        <div class="setup-step">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <a href="https://cloudinary.com/users/register_free" target="_blank" class="step-link"><strong>cloudinary.com</strong></a>에서 무료 가입 (신용카드 불필요)
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            대시보드에서 <strong>Cloud Name</strong> 복사
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            Settings → Upload → <strong>Upload presets</strong> → Add upload preset<br>
+            Signing Mode: <strong>Unsigned</strong> 로 설정 후 저장<br>
+            생성된 <strong>Preset Name</strong> 복사
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">4</div>
+          <div class="step-content">아래에 붙여넣기</div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Cloud Name</label>
+        <input type="text" id="cloud-name-input" placeholder="예: myportfolio123" />
+      </div>
+      <div class="field">
+        <label>Upload Preset Name</label>
+        <input type="text" id="upload-preset-input" placeholder="예: portfolio_unsigned" />
+      </div>
+      <div class="field-hint" style="padding:0;">설정값은 이 브라우저에 저장돼요. Cloudinary를 사용하면 어디서든 같은 이미지를 볼 수 있어요.</div>
+      <hr style="border:none;border-top:1px solid var(--gray-4);margin:20px 0;">
+
+      <!-- FIREBASE SECTION -->
+      <div style="font-size:0.8125rem;font-weight:600;margin-bottom:4px;color:var(--black);">🔥 Firebase 데이터베이스 <span id="fb-status-badge" style="font-size:0.7rem;font-weight:400;padding:2px 8px;border-radius:999px;background:#f3f4f6;color:#888;margin-left:6px;">미연결</span></div>
+      <div style="font-size:0.8125rem;color:var(--gray-2);margin-bottom:12px;">설정하면 데이터가 클라우드에 저장돼 브라우저를 지워도 사라지지 않아요.</div>
+      <div class="setup-steps" style="margin-bottom:14px;">
+        <div class="setup-step"><div class="step-num">1</div><div class="step-content"><a href="https://console.firebase.google.com/" target="_blank" class="step-link"><strong>console.firebase.google.com</strong></a> → 프로젝트 만들기</div></div>
+        <div class="setup-step"><div class="step-num">2</div><div class="step-content">빌드 → <strong>Realtime Database</strong> → 데이터베이스 만들기 → 테스트 모드로 시작</div></div>
+        <div class="setup-step"><div class="step-num">3</div><div class="step-content">프로젝트 설정(⚙) → 내 앱 → 웹 앱 추가 → <strong>apiKey</strong>와 <strong>databaseURL</strong> 복사</div></div>
+      </div>
+      <div class="field">
+        <label>Firebase API Key</label>
+        <input type="text" id="fb-api-key-input" placeholder="AIzaSy..." />
+      </div>
+      <div class="field">
+        <label>Database URL</label>
+        <input type="text" id="fb-db-url-input" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+      </div>
+      <hr style="border:none;border-top:1px solid var(--gray-4);margin:20px 0;">
+      <div style="font-size:0.8125rem;font-weight:500;margin-bottom:10px;color:var(--black);">데이터 내보내기 / 가져오기</div>
+      <div style="font-size:0.8125rem;color:var(--gray-2);margin-bottom:12px;">다른 기기나 배포된 사이트에 데이터를 옮길 때 사용하세요.</div>
+      <div style="display:flex;gap:8px;">
+        <button class="nav-btn nav-btn-secondary" id="btn-export-data" style="flex:1;">⬇ 내보내기</button>
+        <button class="nav-btn nav-btn-secondary" id="btn-import-paste-toggle" style="flex:1;">⬆ 가져오기</button>
+        <label id="btn-import-label" style="display:none;">
+          <input type="file" id="btn-import-data" accept=".json" style="display:none;">
+        </label>
+      </div>
+      <!-- 가져오기 붙여넣기 영역 -->
+      <div id="import-paste-area" style="display:none;margin-top:12px;">
+        <textarea id="import-textarea" placeholder="내보내기에서 복사한 JSON을 여기에 붙여넣으세요" style="width:100%;height:120px;font-size:0.75rem;font-family:monospace;border:1px solid var(--gray-4);border-radius:8px;padding:10px;resize:none;color:#555;background:#fafafa;"></textarea>
+        <button class="nav-btn nav-btn-primary" id="btn-import-paste" style="width:100%;margin-top:8px;">가져오기</button>
+      </div>
+      <!-- 내보내기 텍스트 영역 -->
+      <div id="export-area" style="display:none;margin-top:12px;">
+        <textarea id="export-textarea" readonly style="width:100%;height:120px;font-size:0.75rem;font-family:monospace;border:1px solid var(--gray-4);border-radius:8px;padding:10px;resize:none;color:#555;background:#fafafa;"></textarea>
+        <button class="nav-btn nav-btn-secondary" id="btn-copy-export" style="width:100%;margin-top:8px;">📋 클립보드에 복사</button>
+        <div style="font-size:0.75rem;color:var(--gray-3);margin-top:6px;">복사 후 다른 기기에서 설정 → 가져오기 텍스트 붙여넣기로 복원하세요.</div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--gray-4);margin:20px 0;">
+      <div style="font-size:0.8125rem;font-weight:500;margin-bottom:6px;color:var(--black);">캐시 삭제</div>
+      <div style="font-size:0.8125rem;color:var(--gray-2);margin-bottom:12px;">이미지·폰트 등 브라우저 임시파일을 지워요. 작품 데이터는 삭제되지 않아요.</div>
+      <button class="nav-btn nav-btn-secondary" id="btn-clear-cache" style="width:100%;">↺ 캐시 새로고침</button>
+      <hr style="border:none;border-top:1px solid var(--gray-4);margin:20px 0;">
+      <div style="font-size:0.8125rem;font-weight:500;margin-bottom:6px;color:#ef4444;">⚠ 전체 데이터 초기화</div>
+      <div style="font-size:0.8125rem;color:var(--gray-2);margin-bottom:12px;">모든 작가·작품 데이터가 삭제돼요. 먼저 내보내기를 해두세요.</div>
+      <button class="nav-btn" id="btn-reset-data" style="background:#ef4444;color:#fff;width:100%;">🗑 전체 데이터 삭제</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" data-close="setup-modal">취소</button>
+      <button class="btn-primary" id="confirm-setup">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ARTIST MODAL -->
+<div class="modal-overlay" id="artist-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="artist-modal-title">작가 추가</div>
+      <button class="modal-close" data-close="artist-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>이름</label>
+        <input type="text" id="artist-name" placeholder="예: Minji Kim" />
+      </div>
+      <div class="field">
+        <label>작업 분야</label>
+        <input type="text" id="artist-field" placeholder="예: Illustration, Watercolor" />
+      </div>
+      <div class="field">
+        <label>출생연도</label>
+        <input type="text" id="artist-birth" placeholder="예: 1992" maxlength="4" />
+      </div>
+      <div class="field">
+        <label>인스타그램 URL</label>
+        <input type="url" id="artist-instagram" placeholder="예: https://instagram.com/username" />
+      </div>
+      <div class="field">
+        <label>웹사이트 URL</label>
+        <input type="url" id="artist-website" placeholder="예: https://myportfolio.com" />
+      </div>
+      <div class="field">
+        <label>프로필 사진</label>
+        <div class="upload-area" id="artist-photo-area" style="min-height:60px;">
+          <input type="file" id="artist-photo-input" accept="image/*" />
+          <div id="artist-photo-preview-wrap"><div class="upload-text">클릭하여 사진 선택</div></div>
+        </div>
+        <div class="upload-status" id="artist-photo-status"><div class="spinner"></div><span>업로드 중...</span></div>
+      </div>
+      <div class="field">
+        <label>소개글</label>
+        <textarea id="artist-bio" rows="4" placeholder="작가 소개를 입력해주세요..."></textarea>
+      </div>
+      <div class="field">
+        <label>프로필 색상</label>
+        <div class="color-row" id="color-row"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" data-close="artist-modal">취소</button>
+      <button class="btn-primary" id="confirm-artist">추가하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT WORK MODAL -->
+<div class="modal-overlay" id="work-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="work-modal-title">작품 추가</div>
+      <button class="modal-close" data-close="work-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>작가 선택</label>
+        <select id="work-artist"></select>
+      </div>
+      <div class="field">
+        <label>작품 제목</label>
+        <input type="text" id="work-title-input" placeholder="예: 조용한 오후" />
+      </div>
+      <div class="field">
+        <label>작품 구분</label>
+        <select id="work-type">
+          <option value="personal">개인 작품</option>
+          <option value="exhibition">전시 작품</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>카테고리</label>
+        <input type="text" id="work-category" placeholder="예: Illustration" />
+      </div>
+      <div class="field">
+        <label>연도 · 재료</label>
+        <input type="text" id="work-meta-input" placeholder="예: Acrylic on canvas (2024)" list="materials-list" autocomplete="off" />
+        <datalist id="materials-list">
+          <option value="Acrylic on canvas">
+          <option value="Oil on canvas">
+          <option value="Watercolor on paper">
+          <option value="Digital">
+          <option value="Digital Painting">
+          <option value="Mixed media">
+          <option value="Ink on paper">
+          <option value="Gouache on paper">
+          <option value="Pastel on paper">
+          <option value="Pencil on paper">
+          <option value="Charcoal on paper">
+          <option value="Colored pencil">
+          <option value="Acrylic marker on paper">
+          <option value="아크릴 마커">
+          <option value="아크릴 on canvas">
+          <option value="유화 on canvas">
+          <option value="수채화 on paper">
+          <option value="디지털">
+          <option value="혼합재료">
+          <option value="잉크 on paper">
+        </datalist>
+      </div>
+      <div class="field">
+        <label>크기</label>
+        <input type="text" id="work-size" placeholder="예: 72.7 x 72.7 x 4 cm" />
+      </div>
+      <div class="field">
+        <label>가격 (원, 숫자만)</label>
+        <input type="text" id="work-price" placeholder="예: 2300000" />
+      </div>
+      <div class="field">
+        <label>판매 상태</label>
+        <select id="work-status">
+          <option value="">표시 안 함</option>
+          <option value="sale">On Sale</option>
+          <option value="sold">Sold Out</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>이미지</label>
+        <div class="upload-area" id="upload-area">
+          <input type="file" id="work-image" accept="image/*" />
+          <div id="upload-preview-wrap">
+            <div class="upload-text">클릭하여 이미지 선택<br><span style="font-size:11px;color:var(--gray-3);">JPG, PNG, WEBP 권장</span></div>
+          </div>
+        </div>
+        <div class="upload-status" id="upload-status">
+          <div class="spinner"></div>
+          <span id="upload-status-text">Cloudinary에 업로드 중...</span>
+        </div>
+        <div class="field-hint" id="upload-hint">Cloudinary 설정 시 이미지가 클라우드에 저장돼 어디서든 보여요.</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" data-close="work-modal">취소</button>
+      <button class="btn-primary" id="confirm-work">추가하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div class="lightbox" id="lightbox">
+  <div class="lightbox-inner">
+    <button class="lightbox-close" id="lb-close">✕</button>
+    <div class="lightbox-img-wrap" id="lb-img-wrap"><span>image</span></div>
+    <div class="lightbox-info">
+      <div>
+        <div class="lb-title" id="lb-title"></div>
+        <div class="lb-meta"  id="lb-meta"></div>
+      </div>
+      <div class="lightbox-right">
+        <div id="lb-artist"></div>
+        <div class="lightbox-actions">
+          <button class="lightbox-edit admin-only" id="lb-edit">편집</button>
+          <button class="lightbox-delete admin-only" id="lb-delete">삭제</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ARTIST PAGE -->
+<div class="artist-page" id="artist-page">
+  <!-- topbar -->
+  <div class="artist-page-topbar">
+    <button class="artist-page-back" id="artist-page-back">← 뒤로</button>
+    <div class="artist-page-topbar-spacer"></div>
+    <div class="artist-page-admin-btns admin-only" id="artist-page-admin">
+      <button class="artist-action-btn" id="artist-page-edit-btn" title="작가 수정">✎</button>
+      <button class="artist-action-btn del" id="artist-page-del-btn" title="작가 삭제">×</button>
+    </div>
+  </div>
+  <!-- hero -->
+  <div class="artist-page-hero">
+    <div class="artist-page-hero-name" id="ap-name"></div>
+    <div class="artist-page-hero-links" id="ap-links"></div>
+  </div>
+  <div class="artist-page-bio" id="ap-bio"></div>
+  <!-- tabs -->
+  <div class="artist-page-tabs">
+    <button class="artist-page-tab active" data-tab="artworks">Artworks</button>
+    <button class="artist-page-tab" data-tab="profile">Profile</button>
+  </div>
+  <!-- artworks tab -->
+  <div class="artist-page-tab-content active" id="ap-tab-artworks">
+    <div class="artist-page-artworks-wrap">
+      <div class="ap-toolbar" id="ap-toolbar"></div>
+      <div class="artist-page-grid" id="artist-page-grid"></div>
+    </div>
+  </div>
+  <!-- profile tab -->
+  <div class="artist-page-tab-content" id="ap-tab-profile">
+    <div class="artist-page-profile-wrap" id="ap-profile-content"></div>
+  </div>
+</div>
+
+<!-- CAREER EDITOR MODAL -->
+<div class="modal-overlay" id="career-modal">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <div class="modal-title" id="career-modal-title">경력 추가</div>
+      <button class="modal-close" data-close="career-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>구분</label>
+        <select id="career-section">
+          <option value="개인전">개인전</option>
+          <option value="단체전">단체전</option>
+          <option value="기획">기획</option>
+          <option value="설치">설치</option>
+          <option value="작품소장">작품소장</option>
+          <option value="수상">수상</option>
+          <option value="기타">기타</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>연도</label>
+        <input type="text" id="career-year" placeholder="예: 2024" maxlength="4" />
+      </div>
+      <div class="field">
+        <label>내용</label>
+        <input type="text" id="career-title" placeholder="예: 조용한 오후, 갤러리 이름, 서울" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" data-close="career-modal">취소</button>
+      <button class="btn-primary" id="confirm-career">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- EDIT MODE BAR -->
+<div class="edit-mode-bar">
+  <span>편집 모드 — 작가와 작품을 추가·수정·삭제할 수 있어요</span>
+  <button class="edit-mode-bar-exit" id="edit-mode-exit">편집 종료</button>
+</div>
+
+<!-- PASSWORD MODAL -->
+<div class="pw-modal-overlay" id="pw-modal">
+  <div class="pw-modal">
+    <div class="pw-modal-title" id="pw-modal-title">편집 모드 잠금 해제</div>
+    <div class="pw-modal-sub" id="pw-modal-sub">비밀번호를 입력하세요</div>
+    <input type="password" class="pw-input" id="pw-input" placeholder="비밀번호" autocomplete="current-password" />
+    <div class="pw-error" id="pw-error"></div>
+    <div class="pw-modal-actions">
+      <button class="btn-cancel" id="pw-cancel">취소</button>
+      <button class="btn-primary" id="pw-confirm">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CONSTANTS ──
+const COLORS    = ['#111','#5c6bc0','#26a69a','#ef5350','#8d6e63','#7e57c2','#42a5f5','#66bb6a','#ffa726','#ec407a'];
+const BG_COLORS = ['#e8e8e8','#e8eaf6','#e0f2f1','#ffebee','#efebe9','#ede7f6','#e3f2fd','#e8f5e9','#fff3e0','#fce4ec'];
+const PH_COLORS = ['#ddd','#d0d8e0','#e0d8d0','#d8e0d8','#e0dce0','#d8d8d0','#dce0d8','#e0d8dc','#d8dce0','#e0e0d8'];
+const STORAGE_KEY  = 'portfolio_data_v2';
+const CLOUD_KEY    = 'portfolio_cloudinary';
+const FB_KEY       = 'portfolio_firebase';
+
+// ── STATE ──
+let artists = [], works = [];
+let selArtist = 'all', selCategory = 'all';
+let selColorIdx = 0, editArtistId = null, lbWorkId = null, editWorkId = null;
+let artistPageId = null;
+let apFilter = 'all', apYearGroup = false, apImageOnly = false;
+let cloudName = '', uploadPreset = '';
+let pendingImageUrl = null; // cloudinary URL after upload
+
+// ── FIREBASE ──
+let fbDb = null;
+const FB_DEFAULT = {
+  apiKey: "AIzaSyDlh_bhoJBMLORayOxgt8anggZYTc144Qo",
+  databaseURL: "https://portfolio-19d44-default-rtdb.firebaseio.com"
+};
+
+function loadFbConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FB_KEY) || '{}');
+    return (saved.apiKey && saved.databaseURL) ? saved : FB_DEFAULT;
+  } catch { return FB_DEFAULT; }
+}
+function saveFbConfig(cfg) {
+  localStorage.setItem(FB_KEY, JSON.stringify(cfg));
+}
+
+async function initFirebase(cfg) {
+  if (!cfg || !cfg.apiKey || !cfg.databaseURL) return false;
+  try {
+    if (!firebase.apps.length) {
+      firebase.initializeApp({ apiKey: cfg.apiKey, databaseURL: cfg.databaseURL });
+    }
+    fbDb = firebase.database();
+    updateFbBadge(true);
+    return true;
+  } catch(e) { console.error('Firebase init:', e); return false; }
+}
+
+function updateFbBadge(connected) {
+  const badge = document.getElementById('fb-status-badge');
+  if (!badge) return;
+  badge.textContent = connected ? '연결됨 ✓' : '미연결';
+  badge.style.background = connected ? '#dcfce7' : '#f3f4f6';
+  badge.style.color = connected ? '#16a34a' : '#888';
+}
+
+async function fbSave() {
+  if (!fbDb) return;
+  try { await fbDb.ref('portfolio').set({ artists, works }); }
+  catch(e) { console.error('Firebase save:', e); }
+}
+
+async function fbLoad() {
+  if (!fbDb) return false;
+  try {
+    const snap = await fbDb.ref('portfolio').get();
+    if (!snap.exists()) return false;
+    const d = snap.val();
+    const a = dedup(Array.isArray(d.artists) ? d.artists : []);
+    const w = dedup(Array.isArray(d.works)   ? d.works   : []);
+    if (a.length === 0 && w.length === 0) return false; // 빈 데이터로 덮어쓰지 않음
+    artists = a; works = w;
+    return true;
+  } catch(e) { console.error('Firebase load:', e); return false; }
+}
+
+// ── CLOUDINARY ──
+function loadCloudConfig() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || '{}');
+    cloudName    = c.cloudName    || '';
+    uploadPreset = c.uploadPreset || '';
+  } catch(e) { cloudName = ''; uploadPreset = ''; }
+}
+
+function saveCloudConfig() {
+  localStorage.setItem(CLOUD_KEY, JSON.stringify({ cloudName, uploadPreset }));
+}
+
+function isCloudConfigured() { return !!(cloudName && uploadPreset); }
+
+function updateSetupBanner() {
+  // hidden class hides the banner when cloudinary is configured (within edit mode)
+  document.getElementById('setup-banner').classList.toggle('hidden', isCloudConfigured());
+}
+
+function compressImage(file, maxPx = 1200, quality = 0.82) {
+  return new Promise(resolve => {
+    const fallback = setTimeout(() => resolve(file), 8000);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight;
+      if (w > maxPx || h > maxPx) {
+        if (w >= h) { h = Math.round(h * maxPx / w); w = maxPx; }
+        else        { w = Math.round(w * maxPx / h); h = maxPx; }
+      }
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      cv.toBlob(blob => {
+        clearTimeout(fallback);
+        URL.revokeObjectURL(url);
+        resolve(blob || file);
+      }, 'image/jpeg', quality);
+    };
+    img.onerror = () => { clearTimeout(fallback); URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
+async function uploadToCloudinary(file) {
+  if (!isCloudConfigured()) {
+    const compressed = await compressImage(file);
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = e => resolve({ url: e.target.result, isLocal: true });
+      r.onerror = () => reject(new Error('읽기 실패'));
+      r.readAsDataURL(compressed);
+    });
+  }
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('upload_preset', uploadPreset);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: 'POST', body: fd
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error?.message || 'Upload failed');
+  }
+  const data = await res.json();
+  return { url: data.secure_url, isLocal: false };
+}
+
+// ── STORAGE ──
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ artists, works }));
+  } catch(e) {
+    showToast('⚠ 저장 공간 부족. 이미지 크기를 줄여보세요.');
+  }
+  fbSave();
+}
+const SEED_DATA = {"artists":[{"id":"mpds56wcs06f","name":"Wonrim Lee","field":"Illustation","color":"#111","bgColor":"#e8e8e8","initial":"WL","birth":"1980","instagram":"https://www.instagram.com/artberry.studio","website":"","career":[{"section":"단체전","year":"2025","title":"내 마음의 방, 판교종합사회복지관"}],"bio":"조용한 감정과 기억의 순간을 그립니다.\n꽃과 인물, 계절의 분위기를 통해 따뜻하고 잔잔한 장면을 기록합니다.","profileImage":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779284353/lsdxuadynhrsu09lae3n.jpg"},{"id":"mpdtkv8174mv","name":"Eunjung Yoon","field":"Illustation","birth":"","instagram":"https://www.instagram.com/ejung1817/","website":"","bio":"","profileImage":null,"career":[],"color":"#5c6bc0","bgColor":"#e8eaf6","initial":"EY"}],"works":[{"id":"mpds7kc0quoz","artistId":"mpds56wcs06f","title":"해바라기 꽃밭에서","category":"Illustation","meta":"Digital Painting · 2025","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779264607/nklthixfeicqeddqq2bf.jpg","size":"","price":"","status":""},{"id":"mpds9etpqzzf","artistId":"mpds56wcs06f","title":"그해 소녀이야기","category":"Illustation","meta":"Digital Painting · 2025","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779264691/oj8ndiynzfodrm4b5lqj.jpg","size":"","price":"","status":""},{"id":"mpdsb7p8temx","artistId":"mpds56wcs06f","title":"장미","category":"Illustation","meta":"Digital Painting · 2024","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779264773/ovxwvvwmu5gnsdw0euar.jpg","size":"","price":"","status":""},{"id":"mpdu22oz10q1","artistId":"mpdtkv8174mv","title":"바다","category":"","meta":"","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779267692/gacpoqttysd2lhs6nzxn.jpg"},{"id":"mpdua3ant394","artistId":"mpdtkv8174mv","title":"풍경","category":"Illustation","meta":"2024","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779268076/rayhhffjczeq8xcuiccv.jpg"},{"id":"mpdunm497j34","artistId":"mpdtkv8174mv","title":"숲속 길","category":"Illustation","meta":"","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779268715/lonoip7tlw2fj2pg7dtv.jpg"},{"id":"mpdvijfz16uk","artistId":"mpdtkv8174mv","title":"수채화풍경","category":"Illustation","meta":"Watercolor on Paper","size":"","price":"","status":"","imageUrl":"https://res.cloudinary.com/dffls8wzp/image/upload/v1779270158/tvendob0hbyysnvwnabl.jpg"}]};
+
+function dedup(arr) {
+  const seen = new Set();
+  return arr.filter(x => { if (seen.has(x.id)) return false; seen.add(x.id); return true; });
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) { artists = [...SEED_DATA.artists]; works = [...SEED_DATA.works]; return; }
+    const d = JSON.parse(raw);
+    artists = dedup(d.artists || []);
+    works   = dedup(d.works   || []);
+    if (artists.length === 0 && works.length === 0) {
+      artists = [...SEED_DATA.artists]; works = [...SEED_DATA.works];
+    }
+  } catch(e) { artists = [...SEED_DATA.artists]; works = [...SEED_DATA.works]; }
+}
+
+// ── TOAST ──
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ── HELPERS ──
+function getArtist(id) { return artists.find(a => a.id === id); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function getCategories() { return [...new Set(works.map(w => w.category).filter(Boolean))]; }
+function extractYear(w) {
+  const m = (w.meta || '').match(/\b(19|20)\d{2}\b/);
+  return m ? parseInt(m[0]) : 0;
+}
+function filteredWorks() {
+  return works
+    .filter(w =>
+      (selArtist   === 'all' || w.artistId === selArtist) &&
+      (selCategory === 'all' || w.category === selCategory)
+    )
+    .sort((a, b) => extractYear(b) - extractYear(a));
+}
+
+// ── RENDER ──
+function renderAll() {
+  renderChips(); renderGallery(); renderArtistsGrid();
+  document.getElementById('hero-stat').textContent = `작가 ${artists.length}명 · 작품 ${works.length}점`;
+}
+
+function renderChips() {
+  const ac = document.getElementById('artist-chips');
+  ac.innerHTML = '';
+
+  const cc = document.getElementById('category-chips');
+  cc.innerHTML = '';
+  [{ id:'all', name:'All' }, ...getCategories().map(c => ({ id:c, name:c }))].forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (selCategory === c.id ? ' active' : '');
+    b.textContent = c.name;
+    b.onclick = () => { selCategory = c.id; renderAll(); };
+    cc.appendChild(b);
+  });
+}
+
+function renderGallery() {
+  const gallery = document.getElementById('gallery');
+  const empty   = document.getElementById('empty-state');
+  gallery.innerHTML = ''; gallery.appendChild(empty);
+
+  const filteredArtists = artists.filter(a =>
+    selArtist === 'all' || a.id === selArtist
+  );
+
+  // One representative work per artist
+  const cards = filteredArtists.map(a => {
+    const artistWorks = works.filter(w =>
+      w.artistId === a.id &&
+      (selCategory === 'all' || w.category === selCategory)
+    );
+    const rep = (a.featuredWorkId && artistWorks.find(w => w.id === a.featuredWorkId))
+      || artistWorks.find(w => w.imageUrl) || artistWorks[0] || null;
+    return rep ? { artist: a, work: rep } : null;
+  }).filter(Boolean);
+
+  document.getElementById('work-count').textContent = cards.length + ' artists';
+
+  if (cards.length === 0) {
+    empty.classList.add('show');
+    empty.querySelector('p').innerHTML = works.length === 0
+      ? '아직 작품이 없어요.<br>작가를 추가하고 작품을 등록해보세요.'
+      : '해당 조건의 작품이 없어요.';
+    return;
+  }
+  empty.classList.remove('show');
+
+  cards.forEach(({ artist: a, work: w }) => {
+    const card = document.createElement('article');
+    card.className = 'work-card';
+    card.innerHTML = `
+      <div class="work-thumb">
+        ${w.imageUrl
+          ? `<img src="${w.imageUrl}" alt="${w.title}" loading="lazy">`
+          : `<div class="work-placeholder"><span>image</span></div>`}
+      </div>
+      <div class="work-info">
+        <div class="work-info-left">
+          <div class="work-title">${a.name}</div>
+          <div class="work-meta">${[a.birth ? `b. ${a.birth}` : '', a.field].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div class="work-artist-name">${w.title}</div>
+      </div>`;
+    card.addEventListener('click', () => openArtistPage(a.id));
+    gallery.appendChild(card);
+  });
+}
+
+function renderArtistsGrid() {
+  const grid = document.getElementById('artists-grid');
+  const query = (document.getElementById('artist-search')?.value || '').trim().toLowerCase();
+  grid.innerHTML = '';
+
+  const filtered = query ? artists.filter(a => a.name.toLowerCase().includes(query)) : artists;
+
+  if (artists.length === 0) {
+    grid.innerHTML = '<div style="padding:32px;font-size:0.875rem;color:var(--gray-3);">아직 등록된 작가가 없어요.</div>';
+    return;
+  }
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div style="padding:32px;font-size:0.875rem;color:var(--gray-3);">검색 결과가 없어요.</div>';
+    return;
+  }
+
+  const igIcon  = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+  const webIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+
+  filtered.forEach(a => {
+    const artistWorks = works.filter(w => w.artistId === a.id);
+    const cnt = artistWorks.length;
+
+    const thumbSlots = Array.from({ length: 3 }, (_, i) => artistWorks[i] || null);
+    const thumbsHTML = thumbSlots.map((w, i) => {
+      if (w && w.imageUrl) {
+        return `<div class="artist-artwork-thumb" data-workid="${w.id}">
+          <img src="${w.imageUrl}" alt="${w.title}" loading="lazy">
+        </div>`;
+      }
+      return `<div class="artist-artwork-thumb empty"></div>`;
+    }).join('');
+
+    const linksHTML = `
+      ${a.instagram ? `<a class="artist-link-icon" href="${a.instagram}" target="_blank" rel="noopener" title="Instagram" onclick="event.stopPropagation()">${igIcon}</a>` : ''}
+      ${a.website   ? `<a class="artist-link-icon" href="${a.website}"   target="_blank" rel="noopener" title="Website"   onclick="event.stopPropagation()">${webIcon}</a>` : ''}`;
+
+    const card = document.createElement('div');
+    card.className = 'artist-card';
+    card.innerHTML = `
+      <div class="artist-card-header">
+        <div class="artist-avatar" style="background:${a.color};">${a.initial}</div>
+        <div class="artist-card-info">
+          <div class="artist-card-name" data-id="${a.id}" data-action="filter" style="cursor:pointer;">${a.name}</div>
+          <div class="artist-card-meta">${[a.birth ? `b. ${a.birth}` : '', a.field].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div class="artist-link-icons">${linksHTML}</div>
+        <div class="artist-card-actions admin-only">
+          <button class="artist-action-btn" data-id="${a.id}" data-action="edit" title="수정">✎</button>
+          <button class="artist-action-btn del" data-id="${a.id}" data-action="delete" title="삭제">×</button>
+        </div>
+      </div>
+      <div class="artist-artworks-grid">${thumbsHTML}</div>
+      <div class="artist-card-footer">
+        <span class="artist-card-count">${cnt}점</span>
+        <button class="artist-view-btn" data-id="${a.id}" data-action="filter">작품 보기 →</button>
+      </div>`;
+
+    grid.appendChild(card);
+  });
+
+  // Add work card (edit mode only)
+  if (editMode) {
+    const addCard = document.createElement('div');
+    addCard.className = 'artist-card add-card';
+    addCard.innerHTML = '<div style="font-size:0.875rem;color:var(--gray-3);">+ 작품 추가</div>';
+    addCard.addEventListener('click', () => openWorkModal());
+    grid.appendChild(addCard);
+  }
+
+  grid.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const { id, action } = btn.dataset;
+      if (action === 'filter') openArtistPage(id);
+      else if (action === 'edit') openEditArtist(id);
+      else if (action === 'delete') deleteArtist(id);
+    });
+  });
+
+  grid.querySelectorAll('.artist-artwork-thumb[data-workid]').forEach(thumb => {
+    thumb.addEventListener('click', e => {
+      e.stopPropagation();
+      const w = works.find(x => x.id === thumb.dataset.workid);
+      if (w) openArtistPage(w.artistId);
+    });
+  });
+}
+
+// ── LIGHTBOX ──
+function openLightbox(workId) {
+  const w = works.find(x => x.id === workId);
+  if (!w) return;
+  lbWorkId = workId;
+  const artist = getArtist(w.artistId);
+  document.getElementById('lb-title').textContent    = w.title;
+  document.getElementById('lb-meta').textContent     = w.meta || '';
+  document.getElementById('lb-artist').textContent   = artist ? artist.name : '';
+  const lbCat = document.getElementById('lb-category');
+  if (lbCat) lbCat.textContent = w.category || '';
+  const wrap = document.getElementById('lb-img-wrap');
+  wrap.innerHTML = w.imageUrl ? `<img src="${w.imageUrl}" alt="${w.title}">` : '<span>image</span>';
+  document.getElementById('lightbox').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+  document.body.style.overflow = ''; lbWorkId = null;
+}
+document.getElementById('lb-close').addEventListener('click', closeLightbox);
+document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLightbox(); });
+document.getElementById('lb-edit').addEventListener('click', () => {
+  if (!lbWorkId) return;
+  const workId = lbWorkId;
+  closeLightbox();
+  openWorkModal(workId);
+});
+document.getElementById('lb-delete').addEventListener('click', () => {
+  if (!lbWorkId || !confirm('이 작품을 삭제할까요?')) return;
+  works = works.filter(w => w.id !== lbWorkId);
+  save(); closeLightbox(); renderAll();
+  if (artistPageId) renderArtistPage(artistPageId);
+  showToast('작품이 삭제됐어요.');
+});
+
+// ── COLOR PICKER ──
+function renderColorPicker() {
+  const row = document.getElementById('color-row');
+  row.innerHTML = '';
+  COLORS.forEach((c, i) => {
+    const dot = document.createElement('div');
+    dot.className = 'color-dot' + (i === selColorIdx ? ' selected' : '');
+    dot.style.background = c;
+    dot.addEventListener('click', () => { selColorIdx = i; renderColorPicker(); });
+    row.appendChild(dot);
+  });
+}
+
+// ── SETUP MODAL ──
+document.getElementById('confirm-setup').addEventListener('click', async () => {
+  const cn = document.getElementById('cloud-name-input').value.trim();
+  const up = document.getElementById('upload-preset-input').value.trim();
+  if (!cn || !up) { showToast('Cloud Name과 Preset을 모두 입력해주세요.'); return; }
+  cloudName = cn; uploadPreset = up;
+  saveCloudConfig(); updateSetupBanner();
+
+  const fbKey = document.getElementById('fb-api-key-input').value.trim();
+  const fbUrl = document.getElementById('fb-db-url-input').value.trim();
+  if (fbKey && fbUrl) {
+    const cfg = { apiKey: fbKey, databaseURL: fbUrl };
+    saveFbConfig(cfg);
+    const ok = await initFirebase(cfg);
+    if (ok) {
+      await fbSave();
+      showToast('✓ 설정 완료! Firebase 연결됨');
+    } else {
+      showToast('⚠ Firebase 연결 실패. 설정값을 확인해주세요.');
+      return;
+    }
+  } else {
+    closeModal('setup-modal');
+    showToast('✓ Cloudinary 설정 완료!');
+    return;
+  }
+  closeModal('setup-modal');
+});
+
+function openSetupModal() {
+  const fbCfg = loadFbConfig();
+  document.getElementById('cloud-name-input').value    = cloudName;
+  document.getElementById('upload-preset-input').value = uploadPreset;
+  document.getElementById('fb-api-key-input').value    = fbCfg.apiKey    || '';
+  document.getElementById('fb-db-url-input').value     = fbCfg.databaseURL || '';
+  openModal('setup-modal');
+}
+document.getElementById('btn-setup').addEventListener('click', openSetupModal);
+document.getElementById('banner-setup-btn').addEventListener('click', openSetupModal);
+document.getElementById('nav-about-btn').addEventListener('click', e => { e.preventDefault(); openModal('about-modal'); });
+
+// ── DATA EXPORT / IMPORT ──
+document.getElementById('btn-export-data').addEventListener('click', async () => {
+  const data = { artists, works, cloudName, uploadPreset };
+  const json = JSON.stringify(data, null, 2);
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  if (!isMobile) {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'portfolio_data.json'; a.click();
+    URL.revokeObjectURL(url);
+    showToast('데이터를 내보냈어요.');
+    return;
+  }
+  const area = document.getElementById('export-area');
+  document.getElementById('export-textarea').value = json;
+  area.style.display = area.style.display === 'none' ? 'block' : 'none';
+});
+
+document.getElementById('btn-copy-export').addEventListener('click', async () => {
+  const text = document.getElementById('export-textarea').value;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('클립보드에 복사됐어요!');
+  } catch {
+    document.getElementById('export-textarea').select();
+    showToast('텍스트를 직접 선택 후 복사해주세요.');
+  }
+});
+
+document.getElementById('btn-clear-cache').addEventListener('click', () => {
+  closeModal('setup-modal');
+  if ('caches' in window) {
+    caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+  }
+  showToast('캐시를 삭제했어요. 페이지를 새로고침합니다.');
+  setTimeout(() => location.reload(true), 1000);
+});
+
+document.getElementById('btn-reset-data').addEventListener('click', () => {
+  if (!confirm('모든 작가·작품 데이터가 초기화돼요. 계속할까요?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(CLOUD_KEY);
+  artists = [...SEED_DATA.artists];
+  works   = [...SEED_DATA.works];
+  cloudName = ''; uploadPreset = '';
+  save(); updateSetupBanner();
+  closeModal('setup-modal');
+  renderAll();
+  showToast('데이터가 초기화됐어요.');
+});
+
+function applyImportData(json) {
+  try {
+    const d = JSON.parse(json);
+    if (d.artists) artists = d.artists;
+    if (d.works)   works   = d.works;
+    if (d.cloudName)    { cloudName    = d.cloudName; }
+    if (d.uploadPreset) { uploadPreset = d.uploadPreset; }
+    save(); saveCloudConfig(); updateSetupBanner();
+    renderAll(); closeModal('setup-modal');
+    showToast('✓ 데이터를 가져왔어요!');
+  } catch { showToast('⚠ JSON 형식이 올바르지 않아요.'); }
+}
+
+document.getElementById('btn-import-paste-toggle').addEventListener('click', () => {
+  const area = document.getElementById('import-paste-area');
+  area.style.display = area.style.display === 'none' ? 'block' : 'none';
+});
+
+document.getElementById('btn-import-paste').addEventListener('click', () => {
+  applyImportData(document.getElementById('import-textarea').value.trim());
+});
+
+document.getElementById('btn-import-data').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => applyImportData(ev.target.result);
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+// ── ARTIST PHOTO UPLOAD ──
+let pendingArtistPhotoUrl = null;
+document.getElementById('artist-photo-input').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const status = document.getElementById('artist-photo-status');
+  status.classList.add('show');
+  try {
+    const result = await uploadToCloudinary(file);
+    pendingArtistPhotoUrl = result.url;
+    document.getElementById('artist-photo-preview-wrap').innerHTML = `<img src="${pendingArtistPhotoUrl}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;display:block;margin:8px auto;">`;
+  } catch { showToast('사진 업로드 실패'); }
+  finally { status.classList.remove('show'); }
+});
+
+// ── ARTIST MODAL ──
+function openAddArtist() {
+  editArtistId = null; pendingArtistPhotoUrl = null;
+  selColorIdx = artists.length % COLORS.length;
+  document.getElementById('artist-modal-title').textContent = '작가 추가';
+  document.getElementById('artist-name').value      = '';
+  document.getElementById('artist-field').value     = '';
+  document.getElementById('artist-birth').value     = '';
+  document.getElementById('artist-instagram').value = '';
+  document.getElementById('artist-website').value   = '';
+  document.getElementById('artist-bio').value       = '';
+  document.getElementById('artist-photo-preview-wrap').innerHTML = '<div class="upload-text">클릭하여 사진 선택</div>';
+  document.getElementById('confirm-artist').textContent = '추가하기';
+  renderColorPicker(); openModal('artist-modal');
+}
+function openEditArtist(id) {
+  const a = getArtist(id); if (!a) return;
+  editArtistId = id; pendingArtistPhotoUrl = a.profileImage || null;
+  selColorIdx = Math.max(0, COLORS.indexOf(a.color));
+  document.getElementById('artist-modal-title').textContent = '작가 수정';
+  document.getElementById('artist-name').value      = a.name;
+  document.getElementById('artist-field').value     = a.field     || '';
+  document.getElementById('artist-birth').value     = a.birth     || '';
+  document.getElementById('artist-instagram').value = a.instagram || '';
+  document.getElementById('artist-website').value   = a.website   || '';
+  document.getElementById('artist-bio').value       = a.bio       || '';
+  document.getElementById('artist-photo-preview-wrap').innerHTML = a.profileImage
+    ? `<img src="${a.profileImage}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;display:block;margin:8px auto;">`
+    : '<div class="upload-text">클릭하여 사진 선택</div>';
+  document.getElementById('confirm-artist').textContent = '저장하기';
+  renderColorPicker(); openModal('artist-modal');
+}
+document.getElementById('confirm-artist').addEventListener('click', () => {
+  const name = document.getElementById('artist-name').value.trim();
+  if (!name) { document.getElementById('artist-name').focus(); return; }
+  const field        = document.getElementById('artist-field').value.trim();
+  const birth        = document.getElementById('artist-birth').value.trim();
+  const instagram    = document.getElementById('artist-instagram').value.trim();
+  const website      = document.getElementById('artist-website').value.trim();
+  const bio          = document.getElementById('artist-bio').value.trim();
+  const profileImage = pendingArtistPhotoUrl || null;
+  const color = COLORS[selColorIdx], bgColor = BG_COLORS[selColorIdx];
+  const initial = name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2);
+  if (editArtistId) {
+    const idx = artists.findIndex(a => a.id === editArtistId);
+    if (idx > -1) artists[idx] = { ...artists[idx], name, field, birth, instagram, website, bio, profileImage, color, bgColor, initial };
+    showToast('작가 정보가 수정됐어요.');
+  } else {
+    artists.push({ id: uid(), name, field, birth, instagram, website, bio, profileImage, career: [], color, bgColor, initial });
+    showToast(`${name} 작가가 추가됐어요.`);
+  }
+  save(); closeModal('artist-modal'); renderAll();
+  if (artistPageId === editArtistId) renderArtistPage(artistPageId);
+});
+function deleteArtist(id) {
+  const a = getArtist(id); if (!a) return;
+  const cnt = works.filter(w => w.artistId === id).length;
+  if (!confirm(cnt > 0 ? `${a.name} 작가와 작품 ${cnt}점이 삭제돼요. 계속할까요?` : `${a.name} 작가를 삭제할까요?`)) return;
+  artists = artists.filter(x => x.id !== id);
+  works   = works.filter(w => w.artistId !== id);
+  if (selArtist === id) selArtist = 'all';
+  save(); renderAll(); showToast('삭제됐어요.');
+}
+
+// ── WORK MODAL ──
+document.getElementById('work-image').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const wrap = document.getElementById('upload-preview-wrap');
+  const status = document.getElementById('upload-status');
+  const confirmBtn = document.getElementById('confirm-work');
+
+  wrap.innerHTML = '';
+  status.classList.add('show');
+  confirmBtn.disabled = true;
+  const prevBtnText = confirmBtn.textContent;
+  confirmBtn.textContent = '이미지 처리 중...';
+  pendingImageUrl = null;
+
+  try {
+    const result = await uploadToCloudinary(file);
+    pendingImageUrl = result.url;
+    wrap.innerHTML = `<img src="${pendingImageUrl}" class="upload-preview" />`;
+    document.getElementById('upload-hint').textContent = result.isLocal
+      ? '⚠ Cloudinary 미설정 — 이 기기에서만 보여요.'
+      : '✓ 클라우드 업로드 완료 — 어디서든 보여요.';
+  } catch(err) {
+    showToast('이미지 처리 실패. 다른 파일을 시도해보세요.');
+    wrap.innerHTML = '<div class="upload-text">다시 시도해주세요</div>';
+    document.getElementById('upload-hint').textContent = '';
+  } finally {
+    status.classList.remove('show');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = prevBtnText;
+  }
+});
+
+function openWorkModal(workId = null) {
+  if (artists.length === 0) { showToast('먼저 작가를 추가해주세요.'); openAddArtist(); return; }
+  editWorkId = workId;
+  const editing = workId ? works.find(w => w.id === workId) : null;
+
+  document.getElementById('work-modal-title').textContent = editing ? '작품 수정' : '작품 추가';
+  document.getElementById('confirm-work').textContent     = editing ? '저장하기' : '추가하기';
+
+  pendingImageUrl = editing ? editing.imageUrl : null;
+
+  if (editing && editing.imageUrl) {
+    document.getElementById('upload-preview-wrap').innerHTML = `<img src="${editing.imageUrl}" class="upload-preview" />`;
+    document.getElementById('upload-hint').textContent = '이미지를 교체하려면 클릭하세요.';
+  } else {
+    document.getElementById('upload-preview-wrap').innerHTML = '<div class="upload-text">클릭하여 이미지 선택<br><span style="font-size:11px;color:var(--gray-3);">JPG, PNG, WEBP 권장</span></div>';
+    document.getElementById('upload-hint').textContent = isCloudConfigured()
+      ? 'Cloudinary에 업로드돼 어디서든 보여요.'
+      : '⚠ Cloudinary 미설정 — 이 기기에서만 보여요.';
+  }
+  document.getElementById('work-image').value             = '';
+  document.getElementById('work-title-input').value       = editing ? editing.title    : '';
+  document.getElementById('work-type').value              = editing ? (editing.workType || 'personal') : 'personal';
+  document.getElementById('work-category').value          = editing ? editing.category : '';
+  document.getElementById('work-meta-input').value        = editing ? editing.meta     : '';
+  document.getElementById('work-size').value              = editing ? (editing.size  || '') : '';
+  document.getElementById('work-price').value             = editing ? (editing.price || '') : '';
+  document.getElementById('work-status').value            = editing ? (editing.status|| '') : '';
+  document.getElementById('upload-status').classList.remove('show');
+  document.getElementById('confirm-work').disabled = false;
+
+  const sel = document.getElementById('work-artist');
+  sel.innerHTML = '';
+  artists.forEach(a => {
+    const opt = document.createElement('option');
+    opt.value = a.id; opt.textContent = a.name; sel.appendChild(opt);
+  });
+  if (editing) sel.value = editing.artistId;
+  else if (selArtist !== 'all') sel.value = selArtist;
+  openModal('work-modal');
+}
+
+document.getElementById('confirm-work').addEventListener('click', () => {
+  const title = document.getElementById('work-title-input').value.trim();
+  if (!title) {
+    showToast('작품 제목을 입력해주세요.');
+    const inp = document.getElementById('work-title-input');
+    inp.focus();
+    inp.style.borderColor = '#ef4444';
+    setTimeout(() => inp.style.borderColor = '', 2000);
+    return;
+  }
+  const artistId = document.getElementById('work-artist').value;
+  const workType = document.getElementById('work-type').value;
+  const category = document.getElementById('work-category').value.trim();
+  const meta     = document.getElementById('work-meta-input').value.trim();
+  const size     = document.getElementById('work-size').value.trim();
+  const price    = document.getElementById('work-price').value.trim();
+  const status   = document.getElementById('work-status').value;
+  if (editWorkId) {
+    const idx = works.findIndex(w => w.id === editWorkId);
+    if (idx > -1) works[idx] = { ...works[idx], artistId, title, workType, category, meta, size, price, status, imageUrl: pendingImageUrl };
+    showToast('작품이 수정됐어요.');
+  } else {
+    works.push({ id: uid(), artistId, title, workType, category, meta, size, price, status, imageUrl: pendingImageUrl });
+    showToast('작품이 추가됐어요.');
+  }
+  save(); closeModal('work-modal');
+  if (artistPageId) document.body.style.overflow = 'hidden';
+  renderAll();
+  if (artistPageId) renderArtistPage(artistPageId);
+});
+
+// ── MODAL HELPERS ──
+function openModal(id) { document.getElementById(id).classList.add('open'); document.body.style.overflow = 'hidden'; }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); document.body.style.overflow = ''; }
+
+document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
+// 바깥 클릭 닫기 — 작품/작가 모달은 입력 내용 날아가지 않도록 제외
+const NO_OUTSIDE_CLOSE = new Set(['work-modal', 'artist-modal', 'career-modal']);
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  if (NO_OUTSIDE_CLOSE.has(el.id)) return;
+  el.addEventListener('click', e => { if (e.target === el) closeModal(el.id); });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeLightbox(); closeModal('setup-modal'); }
+});
+
+// ── NAV ──
+document.getElementById('btn-add-artist').addEventListener('click', openAddArtist);
+document.getElementById('btn-add-work').addEventListener('click', () => openWorkModal());
+
+// ── ARTIST PAGE ──
+function openArtistPage(id) {
+  artistPageId = id;
+  apFilter = 'all'; apYearGroup = false; apImageOnly = false;
+  renderArtistPage(id);
+  document.getElementById('artist-page').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeArtistPage() {
+  document.getElementById('artist-page').classList.remove('open');
+  document.body.style.overflow = '';
+  artistPageId = null;
+}
+const igIcon  = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+const webIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+
+function renderArtistPage(id) {
+  const a = getArtist(id); if (!a) return;
+  const artistWorks = works.filter(w => w.artistId === id);
+
+  // hero name + birth
+  document.getElementById('ap-name').innerHTML =
+    a.name + (a.birth ? ` <span>(b.${a.birth})</span>` : '');
+
+  // social / field pills
+  document.getElementById('ap-links').innerHTML = [
+    a.field    ? `<span class="artist-page-link-pill">${a.field}</span>` : '',
+    a.instagram ? `<a class="artist-page-link-pill" href="${a.instagram}" target="_blank" rel="noopener">${igIcon} Instagram</a>` : '',
+    a.website   ? `<a class="artist-page-link-pill" href="${a.website}"   target="_blank" rel="noopener">${webIcon} Website</a>` : '',
+  ].join('');
+
+  // bio with expand/collapse
+  const bioEl = document.getElementById('ap-bio');
+  if (a.bio) {
+    const MAX = 150;
+    const escapeBio = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    if (a.bio.length > MAX) {
+      bioEl.innerHTML = `<span id="ap-bio-text">${escapeBio(a.bio.slice(0, MAX))}…</span> <button class="artist-page-bio-toggle" id="ap-bio-toggle">더 보기</button>`;
+      let expanded = false;
+      document.getElementById('ap-bio-toggle').onclick = () => {
+        expanded = !expanded;
+        document.getElementById('ap-bio-text').innerHTML = expanded ? escapeBio(a.bio) : escapeBio(a.bio.slice(0, MAX)) + '…';
+        document.getElementById('ap-bio-toggle').textContent = expanded ? '접기' : '더 보기';
+      };
+    } else {
+      bioEl.innerHTML = escapeBio(a.bio);
+    }
+  } else {
+    bioEl.innerHTML = '';
+  }
+
+  // admin buttons
+  document.getElementById('artist-page-edit-btn').onclick = () => openEditArtist(id);
+  document.getElementById('artist-page-del-btn').onclick  = () => { deleteArtist(id); closeArtistPage(); };
+
+  // reset to artworks tab
+  document.querySelectorAll('.artist-page-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.artist-page-tab-content').forEach(c => c.classList.remove('active'));
+  document.querySelector('.artist-page-tab[data-tab="artworks"]').classList.add('active');
+  document.getElementById('ap-tab-artworks').classList.add('active');
+
+  // tab switching
+  document.querySelectorAll('.artist-page-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.artist-page-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.artist-page-tab-content').forEach(c => c.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('ap-tab-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'profile') renderProfileTab(a);
+    };
+  });
+
+  // render artworks tab
+  renderArtworksTab(artistWorks);
+}
+
+function makeWorkCard(w) {
+  const card = document.createElement('div');
+  card.className = 'artist-page-card';
+  const a = artists.find(x => x.id === w.artistId);
+  const isFeatured = a && a.featuredWorkId === w.id;
+  const priceStr = w.price ? 'KRW ' + Number(w.price).toLocaleString() : '';
+  const statusHTML = w.status === 'sale'
+    ? `<span class="work-status-pill sale">● On Sale</span>`
+    : w.status === 'sold'
+    ? `<span class="work-status-pill sold">● Sold Out</span>`
+    : '';
+  card.innerHTML = `
+    <div class="artist-page-img-wrap" style="position:relative;">
+      ${w.imageUrl ? `<img src="${w.imageUrl}" alt="${w.title}" loading="lazy">` : ''}
+      ${isFeatured ? `<div class="ap-featured-badge">★ 대표작</div>` : ''}
+      <div class="ap-card-admin admin-only">
+        <div class="ap-card-admin-row">
+          <button class="ap-card-btn featured-btn" data-id="${w.id}">★ 대표작</button>
+          <button class="ap-card-btn edit-btn" data-id="${w.id}">✎ 수정</button>
+          <button class="ap-card-btn del-btn" data-id="${w.id}">✕</button>
+        </div>
+      </div>
+    </div>
+    <div class="artist-page-card-info">
+      <div class="artist-page-card-title">${w.title}</div>
+      ${w.meta  ? `<div class="artist-page-card-meta">${w.meta}</div>` : ''}
+      ${w.size  ? `<div class="artist-page-card-meta">${w.size}</div>` : ''}
+      ${priceStr ? `<div class="artist-page-card-price">${priceStr}</div>` : ''}
+      ${statusHTML}
+    </div>`;
+  card.querySelector('.featured-btn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!a) return;
+    a.featuredWorkId = w.id;
+    save(); renderAll(); renderArtistPage(artistPageId);
+    showToast(`"${w.title}"이(가) 대표작으로 설정됐어요.`);
+  });
+  card.querySelector('.edit-btn')?.addEventListener('click', e => { e.stopPropagation(); openWorkModal(w.id); });
+  card.querySelector('.del-btn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!confirm(`"${w.title}" 작품을 삭제할까요?`)) return;
+    works = works.filter(x => x.id !== w.id);
+    save(); renderAll(); renderArtistPage(artistPageId);
+    showToast('작품이 삭제됐어요.');
+  });
+  card.addEventListener('click', () => openLightbox(w.id));
+  return card;
+}
+
+function getWorkYear(w) {
+  return parseInt((w.meta || '').match(/\d{4}/)?.[0] || '0');
+}
+
+function renderArtworksTab(artistWorks) {
+  const toolbar = document.getElementById('ap-toolbar');
+  const grid    = document.getElementById('artist-page-grid');
+
+  const cats = [...new Set(artistWorks.map(w => w.category).filter(Boolean))];
+
+  const calIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h2M8 17h5"/></svg>`;
+  const imgIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>`;
+
+  const isEdit = document.body.classList.contains('edit-mode');
+  toolbar.innerHTML = `
+    <div class="ap-toolbar-chips">
+      <button class="ap-filter-chip${apFilter==='all'?' active':''}" data-cat="all">All</button>
+      ${cats.map(c => `<button class="ap-filter-chip${apFilter===c?' active':''}" data-cat="${c}">${c}</button>`).join('')}
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      ${isEdit ? `<button class="nav-btn nav-btn-secondary" id="ap-add-work-btn" style="font-size:0.8125rem;padding:0 14px;height:32px;">+ 작품 추가</button>` : ''}
+      <div class="ap-view-btns">
+        <button class="ap-view-btn${apYearGroup?' active':''}" id="ap-btn-year" title="연도별 보기">${calIcon}</button>
+        <button class="ap-view-btn${apImageOnly?' active':''}" id="ap-btn-img" title="전체 이미지 보기">${imgIcon}</button>
+      </div>
+    </div>`;
+
+  toolbar.querySelectorAll('.ap-filter-chip').forEach(btn => {
+    btn.addEventListener('click', () => { apFilter = btn.dataset.cat; renderArtworksTab(artistWorks); });
+  });
+  const apAddBtn = document.getElementById('ap-add-work-btn');
+  if (apAddBtn) apAddBtn.addEventListener('click', () => { selArtist = artistPageId; openWorkModal(); });
+  document.getElementById('ap-btn-year').addEventListener('click', () => {
+    apYearGroup = !apYearGroup;
+    renderArtworksTab(artistWorks);
+  });
+  document.getElementById('ap-btn-img').addEventListener('click', () => {
+    apImageOnly = !apImageOnly;
+    renderArtworksTab(artistWorks);
+  });
+
+  // filter
+  let filtered = (apFilter === 'all' ? [...artistWorks] : artistWorks.filter(w => w.category === apFilter))
+    .sort((a, b) => extractYear(b) - extractYear(a));
+
+  grid.className = 'artist-page-grid' + (apImageOnly ? ' image-only' : '');
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="artist-page-empty">해당 분류의 작품이 없어요.</div>';
+    return;
+  }
+
+  grid.innerHTML = '';
+
+  if (apYearGroup) {
+    // group by year, sort years desc
+    const byYear = {};
+    filtered.forEach(w => {
+      const y = getWorkYear(w) || '연도 미상';
+      if (!byYear[y]) byYear[y] = [];
+      byYear[y].push(w);
+    });
+    const years = Object.keys(byYear).sort((a, b) => b - a);
+
+    // year-group layout: full-width headings + sub-grid
+    grid.style.display = 'block';
+    years.forEach(year => {
+      const group = document.createElement('div');
+      group.className = 'ap-year-group';
+      const heading = document.createElement('div');
+      heading.className = 'ap-year-heading';
+      heading.textContent = year;
+      group.appendChild(heading);
+      const subGrid = document.createElement('div');
+      subGrid.className = 'artist-page-grid' + (apImageOnly ? ' image-only' : '');
+      subGrid.style.marginBottom = '0';
+      byYear[year].forEach(w => subGrid.appendChild(makeWorkCard(w)));
+      group.appendChild(subGrid);
+      grid.appendChild(group);
+    });
+  } else {
+    grid.style.display = '';
+    const personal   = filtered.filter(w => !w.workType || w.workType === 'personal');
+    const exhibition = filtered.filter(w => w.workType === 'exhibition');
+    const hasBoth    = personal.length > 0 && exhibition.length > 0;
+
+    if (hasBoth) {
+      grid.style.display = 'block';
+      [['personal', '개인 작품', personal], ['exhibition', '전시 작품', exhibition]].forEach(([, label, items]) => {
+        if (!items.length) return;
+        const sec = document.createElement('div');
+        sec.className = 'ap-type-section';
+        const heading = document.createElement('div');
+        heading.className = 'ap-type-heading';
+        heading.textContent = label;
+        sec.appendChild(heading);
+        const subGrid = document.createElement('div');
+        subGrid.className = 'artist-page-grid' + (apImageOnly ? ' image-only' : '');
+        items.forEach(w => subGrid.appendChild(makeWorkCard(w)));
+        sec.appendChild(subGrid);
+        grid.appendChild(sec);
+      });
+    } else {
+      filtered.forEach(w => grid.appendChild(makeWorkCard(w)));
+    }
+  }
+}
+
+const CAREER_SECTIONS = ['개인전', '단체전', '기획', '설치', '작품소장', '수상', '기타'];
+
+function renderProfileTab(a) {
+  const wrap = document.getElementById('ap-profile-content');
+
+  const grouped = {};
+  (a.career || []).forEach(e => {
+    if (!grouped[e.section]) grouped[e.section] = [];
+    grouped[e.section].push(e);
+  });
+  CAREER_SECTIONS.forEach(s => {
+    if (grouped[s]) grouped[s].sort((x, y) => (y.year || '') < (x.year || '') ? -1 : 1);
+  });
+
+  const presentSections = CAREER_SECTIONS.filter(s => grouped[s]?.length > 0);
+
+  wrap.innerHTML = `
+    <div class="profile-top">
+      <div class="profile-photo-wrap">
+        ${a.profileImage
+          ? `<img class="profile-photo" src="${a.profileImage}" alt="${a.name}">`
+          : `<div class="profile-photo-empty">${a.initial}</div>`}
+      </div>
+      <div class="career-highlights-heading">Career Highlights</div>
+    </div>
+    <div class="career-body">
+      ${presentSections.length === 0 ? '<div style="padding:32px 0;text-align:center;font-size:0.875rem;color:var(--gray-3);">경력 정보가 없어요.</div>' : ''}
+      ${presentSections.map(s => `
+        <div class="career-section">
+          <div class="career-section-title">${s}</div>
+          ${grouped[s].map(e => {
+            const realIdx = (a.career || []).findIndex(c => c.section === e.section && c.year === (e.year||'') && c.title === e.title);
+            return `
+            <div class="career-entry">
+              <div class="career-year">${e.year || ''}</div>
+              <div class="career-title">${e.title}</div>
+              <button class="career-edit-btn admin-only" data-idx="${realIdx}" title="수정">✎</button>
+              <button class="career-del-btn admin-only" data-idx="${realIdx}" title="삭제">×</button>
+            </div>`;
+          }).join('')}
+        </div>`).join('')}
+      <button class="career-add-btn admin-only" id="ap-career-add-btn">+ 경력 추가</button>
+    </div>`;
+
+  wrap.querySelectorAll('.career-del-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      if (idx > -1) { a.career.splice(idx, 1); save(); renderProfileTab(a); }
+    });
+  });
+
+  wrap.querySelectorAll('.career-edit-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      openCareerModal(a, idx);
+    });
+  });
+
+  const addBtn = document.getElementById('ap-career-add-btn');
+  if (addBtn) addBtn.addEventListener('click', () => openCareerModal(a));
+}
+
+function openCareerModal(artist, editIdx = -1) {
+  const isEdit = editIdx > -1;
+  const entry  = isEdit ? artist.career[editIdx] : null;
+  document.getElementById('career-modal-title').textContent = isEdit ? '경력 수정' : '경력 추가';
+  document.getElementById('career-section').value = entry ? entry.section : '개인전';
+  document.getElementById('career-year').value    = entry ? (entry.year || '') : '';
+  document.getElementById('career-title').value   = entry ? entry.title : '';
+  openModal('career-modal');
+
+  document.getElementById('confirm-career').onclick = () => {
+    const section = document.getElementById('career-section').value;
+    const year    = document.getElementById('career-year').value.trim();
+    const title   = document.getElementById('career-title').value.trim();
+    if (!title) { document.getElementById('career-title').focus(); return; }
+    if (!artist.career) artist.career = [];
+    if (isEdit) {
+      artist.career[editIdx] = { section, year, title };
+    } else {
+      artist.career.push({ section, year, title });
+    }
+    save();
+    closeModal('career-modal');
+    renderProfileTab(artist);
+    showToast(isEdit ? '경력이 수정됐어요.' : '경력이 추가됐어요.');
+  };
+}
+document.getElementById('artist-page-back').addEventListener('click', closeArtistPage);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && artistPageId &&
+      !document.getElementById('lightbox').classList.contains('open') &&
+      !document.getElementById('career-modal').classList.contains('open')) closeArtistPage();
+});
+
+// ── ARTIST SEARCH ──
+document.getElementById('artist-search').addEventListener('input', () => renderArtistsGrid());
+
+// ── EDIT MODE ──
+const PW_KEY      = 'portfolio_admin_pw';
+const SESSION_KEY = 'portfolio_edit_session';
+let editMode = false;
+
+function getStoredPw() { return localStorage.getItem(PW_KEY) || ''; }
+
+function enterEditMode() {
+  editMode = true;
+  sessionStorage.setItem(SESSION_KEY, '1');
+  document.body.classList.add('edit-mode');
+  updateEditIcon(true);
+  updateSetupBanner();
+  renderAll();
+}
+function exitEditMode() {
+  editMode = false;
+  sessionStorage.removeItem(SESSION_KEY);
+  document.body.classList.remove('edit-mode');
+  updateEditIcon(false);
+  renderAll();
+}
+function updateEditIcon(locked) {
+  const icon = document.getElementById('edit-toggle-icon');
+  if (locked) {
+    // unlocked icon
+    icon.innerHTML = '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>';
+  } else {
+    // locked icon
+    icon.innerHTML = '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>';
+  }
+}
+
+// Password modal logic
+let pwModalMode = 'unlock'; // 'unlock' | 'set'
+
+function openPwModal(mode) {
+  pwModalMode = mode;
+  document.getElementById('pw-input').value = '';
+  document.getElementById('pw-error').textContent = '';
+  if (mode === 'set') {
+    document.getElementById('pw-modal-title').textContent = '비밀번호 설정';
+    document.getElementById('pw-modal-sub').textContent = '편집 모드에 사용할 비밀번호를 입력하세요';
+  } else {
+    document.getElementById('pw-modal-title').textContent = '편집 모드 잠금 해제';
+    document.getElementById('pw-modal-sub').textContent = '비밀번호를 입력하세요';
+  }
+  document.getElementById('pw-modal').classList.add('open');
+  setTimeout(() => document.getElementById('pw-input').focus(), 50);
+}
+function closePwModal() {
+  document.getElementById('pw-modal').classList.remove('open');
+}
+
+document.getElementById('edit-toggle-btn').addEventListener('click', () => {
+  if (editMode) {
+    exitEditMode();
+    return;
+  }
+  const stored = getStoredPw();
+  if (!stored) {
+    openPwModal('set');
+  } else {
+    openPwModal('unlock');
+  }
+});
+
+document.getElementById('pw-confirm').addEventListener('click', confirmPw);
+document.getElementById('pw-input').addEventListener('keydown', e => { if (e.key === 'Enter') confirmPw(); });
+document.getElementById('pw-cancel').addEventListener('click', closePwModal);
+document.getElementById('pw-modal').addEventListener('click', e => { if (e.target.id === 'pw-modal') closePwModal(); });
+
+function confirmPw() {
+  const val = document.getElementById('pw-input').value;
+  const err = document.getElementById('pw-error');
+  if (!val) { err.textContent = '비밀번호를 입력해주세요.'; return; }
+  if (pwModalMode === 'set') {
+    localStorage.setItem(PW_KEY, val);
+    closePwModal();
+    enterEditMode();
+    showToast('비밀번호가 설정됐어요. 편집 모드 시작!');
+  } else {
+    if (val === getStoredPw()) {
+      closePwModal();
+      enterEditMode();
+    } else {
+      err.textContent = '비밀번호가 틀렸어요.';
+      document.getElementById('pw-input').select();
+    }
+  }
+}
+
+document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode);
+
+// ── INIT ──
+(async () => {
+  loadCloudConfig();
+  const hasLocal = !!localStorage.getItem(STORAGE_KEY);
+  load();
+  updateSetupBanner();
+  if (sessionStorage.getItem(SESSION_KEY) && getStoredPw()) enterEditMode();
+  else renderAll();
+
+  // Firebase 연결 — 연결되면 항상 Firebase 데이터를 우선 사용
+  const fbCfg = loadFbConfig();
+  const connected = await initFirebase(fbCfg);
+  if (connected) {
+    const loaded = await fbLoad();
+    if (loaded) {
+      save();
+      renderAll();
+    }
+  }
+})();
+</script>
+</body>
+</html>
