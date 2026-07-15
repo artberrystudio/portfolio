@@ -894,12 +894,14 @@ async function fbLogin(password) {
 }
 
 // ── CLOUDINARY ──
+const CLOUD_DEFAULT = { cloudName: 'dffls8wzp', uploadPreset: 'portfolio' };
+
 function loadCloudConfig() {
   try {
     const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || '{}');
-    cloudName    = c.cloudName    || '';
-    uploadPreset = c.uploadPreset || '';
-  } catch(e) { cloudName = ''; uploadPreset = ''; }
+    cloudName    = c.cloudName    || CLOUD_DEFAULT.cloudName;
+    uploadPreset = c.uploadPreset || CLOUD_DEFAULT.uploadPreset;
+  } catch(e) { cloudName = CLOUD_DEFAULT.cloudName; uploadPreset = CLOUD_DEFAULT.uploadPreset; }
 }
 
 function saveCloudConfig() {
@@ -960,6 +962,44 @@ async function uploadToCloudinary(file) {
   }
   const data = await res.json();
   return { url: data.secure_url, isLocal: false };
+}
+
+async function uploadDataUrlToCloudinary(dataUrl) {
+  const blob = await (await fetch(dataUrl)).blob();
+  const fd = new FormData();
+  fd.append('file', blob);
+  fd.append('upload_preset', uploadPreset);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: 'POST', body: fd
+  });
+  if (!res.ok) throw new Error('Upload failed');
+  const data = await res.json();
+  return data.secure_url;
+}
+
+// 예전에 Cloudinary 미설정 기기에서 올려 base64로만 저장됐던 이미지를 클라우드로 옮김 (한 번만 실행)
+let migratedBase64Images = false;
+async function migrateBase64Images() {
+  if (migratedBase64Images || !isCloudConfigured()) return;
+  migratedBase64Images = true;
+  let changed = false;
+  for (const w of works) {
+    if (w.imageUrl && w.imageUrl.startsWith('data:')) {
+      try { w.imageUrl = await uploadDataUrlToCloudinary(w.imageUrl); changed = true; }
+      catch(e) { console.error('작품 이미지 복구 실패:', w.title, e); }
+    }
+  }
+  for (const a of artists) {
+    if (a.profileImage && a.profileImage.startsWith('data:')) {
+      try { a.profileImage = await uploadDataUrlToCloudinary(a.profileImage); changed = true; }
+      catch(e) { console.error('작가 사진 복구 실패:', a.name, e); }
+    }
+  }
+  if (changed) {
+    save();
+    renderAll();
+    showToast('예전 이미지를 클라우드로 복구했어요.');
+  }
 }
 
 // ── STORAGE ──
@@ -1894,6 +1934,7 @@ function enterEditMode() {
   updateEditIcon(true);
   updateSetupBanner();
   renderAll();
+  migrateBase64Images();
 }
 function exitEditMode() {
   editMode = false;
