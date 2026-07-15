@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -813,6 +814,7 @@ let pendingImageUrl = null; // cloudinary URL after upload
 
 // ── FIREBASE ──
 let fbDb = null;
+const ADMIN_EMAIL = 'my.artberry@gmail.com';
 const FB_DEFAULT = {
   apiKey: "AIzaSyDlh_bhoJBMLORayOxgt8anggZYTc144Qo",
   databaseURL: "https://portfolio-19d44-default-rtdb.firebaseio.com"
@@ -868,18 +870,20 @@ async function fbLoad() {
   } catch(e) { console.error('Firebase load:', e); return false; }
 }
 
-async function fbLoadPw() {
-  if (!fbDb) return null;
+// 로그인 시도: 계정이 없으면(최초 설정) 그 자리에서 생성
+async function fbLogin(password) {
   try {
-    const snap = await fbDb.ref('portfolio/adminPw').get();
-    return snap.exists() ? snap.val() : null;
-  } catch(e) { console.error('Firebase pw load:', e); return null; }
-}
-
-async function fbSavePw(pw) {
-  if (!fbDb) return;
-  try { await fbDb.ref('portfolio/adminPw').set(pw); }
-  catch(e) { console.error('Firebase pw save:', e); }
+    await firebase.auth().signInWithEmailAndPassword(ADMIN_EMAIL, password);
+    return { ok: true };
+  } catch(e) {
+    if (e.code === 'auth/user-not-found') {
+      try {
+        await firebase.auth().createUserWithEmailAndPassword(ADMIN_EMAIL, password);
+        return { ok: true };
+      } catch(e2) { return { ok: false, message: e2.message }; }
+    }
+    return { ok: false, message: '비밀번호가 틀렸어요.' };
+  }
 }
 
 // ── CLOUDINARY ──
@@ -1874,16 +1878,11 @@ document.addEventListener('keydown', e => {
 // ── ARTIST SEARCH ──
 document.getElementById('artist-search').addEventListener('input', () => renderArtistsGrid());
 
-// ── EDIT MODE ──
-const PW_KEY      = 'portfolio_admin_pw';
-const SESSION_KEY = 'portfolio_edit_session';
+// ── EDIT MODE (Firebase Auth 기반) ──
 let editMode = false;
-
-function getStoredPw() { return localStorage.getItem(PW_KEY) || ''; }
 
 function enterEditMode() {
   editMode = true;
-  sessionStorage.setItem(SESSION_KEY, '1');
   document.body.classList.add('edit-mode');
   updateEditIcon(true);
   updateSetupBanner();
@@ -1891,10 +1890,10 @@ function enterEditMode() {
 }
 function exitEditMode() {
   editMode = false;
-  sessionStorage.removeItem(SESSION_KEY);
   document.body.classList.remove('edit-mode');
   updateEditIcon(false);
   renderAll();
+  firebase.auth().signOut();
 }
 function updateEditIcon(locked) {
   const icon = document.getElementById('edit-toggle-icon');
@@ -1908,19 +1907,11 @@ function updateEditIcon(locked) {
 }
 
 // Password modal logic
-let pwModalMode = 'unlock'; // 'unlock' | 'set'
-
-function openPwModal(mode) {
-  pwModalMode = mode;
+function openPwModal() {
   document.getElementById('pw-input').value = '';
   document.getElementById('pw-error').textContent = '';
-  if (mode === 'set') {
-    document.getElementById('pw-modal-title').textContent = '비밀번호 설정';
-    document.getElementById('pw-modal-sub').textContent = '편집 모드에 사용할 비밀번호를 입력하세요';
-  } else {
-    document.getElementById('pw-modal-title').textContent = '편집 모드 잠금 해제';
-    document.getElementById('pw-modal-sub').textContent = '비밀번호를 입력하세요';
-  }
+  document.getElementById('pw-modal-title').textContent = '편집 모드 잠금 해제';
+  document.getElementById('pw-modal-sub').textContent = '비밀번호를 입력하세요';
   document.getElementById('pw-modal').classList.add('open');
   setTimeout(() => document.getElementById('pw-input').focus(), 50);
 }
@@ -1933,12 +1924,7 @@ document.getElementById('edit-toggle-btn').addEventListener('click', () => {
     exitEditMode();
     return;
   }
-  const stored = getStoredPw();
-  if (!stored) {
-    openPwModal('set');
-  } else {
-    openPwModal('unlock');
-  }
+  openPwModal();
 });
 
 document.getElementById('pw-confirm').addEventListener('click', confirmPw);
@@ -1946,24 +1932,20 @@ document.getElementById('pw-input').addEventListener('keydown', e => { if (e.key
 document.getElementById('pw-cancel').addEventListener('click', closePwModal);
 document.getElementById('pw-modal').addEventListener('click', e => { if (e.target.id === 'pw-modal') closePwModal(); });
 
-function confirmPw() {
+async function confirmPw() {
   const val = document.getElementById('pw-input').value;
   const err = document.getElementById('pw-error');
   if (!val) { err.textContent = '비밀번호를 입력해주세요.'; return; }
-  if (pwModalMode === 'set') {
-    localStorage.setItem(PW_KEY, val);
-    fbSavePw(val);
+  const confirmBtn = document.getElementById('pw-confirm');
+  confirmBtn.disabled = true;
+  const result = await fbLogin(val);
+  confirmBtn.disabled = false;
+  if (result.ok) {
     closePwModal();
-    enterEditMode();
-    showToast('비밀번호가 설정됐어요. 편집 모드 시작!');
+    // enterEditMode()는 onAuthStateChanged 리스너가 호출함
   } else {
-    if (val === getStoredPw()) {
-      closePwModal();
-      enterEditMode();
-    } else {
-      err.textContent = '비밀번호가 틀렸어요.';
-      document.getElementById('pw-input').select();
-    }
+    err.textContent = result.message;
+    document.getElementById('pw-input').select();
   }
 }
 
@@ -1975,8 +1957,7 @@ document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode
   const hasLocal = !!localStorage.getItem(STORAGE_KEY);
   load();
   updateSetupBanner();
-  if (sessionStorage.getItem(SESSION_KEY) && getStoredPw()) enterEditMode();
-  else renderAll();
+  renderAll();
 
   // Firebase 연결 — 항상 Firebase 데이터로 동기화 (base64 이미지는 localStorage에서 제외)
   const fbCfg = loadFbConfig();
@@ -1992,13 +1973,10 @@ document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode
       renderAll();
     }
 
-    // 비밀번호 동기화 — Firebase에 저장된 값이 있으면 그것을 기준으로, 없으면 로컬 값을 올려서 기기 간 통일
-    const remotePw = await fbLoadPw();
-    if (remotePw) {
-      localStorage.setItem(PW_KEY, remotePw);
-    } else if (getStoredPw()) {
-      fbSavePw(getStoredPw());
-    }
+    firebase.auth().onAuthStateChanged(user => {
+      if (user) enterEditMode();
+      else if (editMode) exitEditMode();
+    });
   }
 })();
 </script>
