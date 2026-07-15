@@ -850,7 +850,7 @@ function updateFbBadge(connected) {
 
 async function fbSave() {
   if (!fbDb) return;
-  try { await fbDb.ref('portfolio').set({ artists, works }); }
+  try { await fbDb.ref('portfolio').update({ artists, works }); }
   catch(e) { console.error('Firebase save:', e); }
 }
 
@@ -866,6 +866,20 @@ async function fbLoad() {
     artists = a; works = w;
     return true;
   } catch(e) { console.error('Firebase load:', e); return false; }
+}
+
+async function fbLoadPw() {
+  if (!fbDb) return null;
+  try {
+    const snap = await fbDb.ref('portfolio/adminPw').get();
+    return snap.exists() ? snap.val() : null;
+  } catch(e) { console.error('Firebase pw load:', e); return null; }
+}
+
+async function fbSavePw(pw) {
+  if (!fbDb) return;
+  try { await fbDb.ref('portfolio/adminPw').set(pw); }
+  catch(e) { console.error('Firebase pw save:', e); }
 }
 
 // ── CLOUDINARY ──
@@ -1938,6 +1952,7 @@ function confirmPw() {
   if (!val) { err.textContent = '비밀번호를 입력해주세요.'; return; }
   if (pwModalMode === 'set') {
     localStorage.setItem(PW_KEY, val);
+    fbSavePw(val);
     closePwModal();
     enterEditMode();
     showToast('비밀번호가 설정됐어요. 편집 모드 시작!');
@@ -1975,6 +1990,14 @@ document.getElementById('edit-mode-exit').addEventListener('click', exitEditMode
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ artists: localArtists, works: localWorks }));
       } catch(e) {}
       renderAll();
+    }
+
+    // 비밀번호 동기화 — Firebase에 저장된 값이 있으면 그것을 기준으로, 없으면 로컬 값을 올려서 기기 간 통일
+    const remotePw = await fbLoadPw();
+    if (remotePw) {
+      localStorage.setItem(PW_KEY, remotePw);
+    } else if (getStoredPw()) {
+      fbSavePw(getStoredPw());
     }
   }
 })();
